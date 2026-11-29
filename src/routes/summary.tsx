@@ -15,6 +15,7 @@ import { DateCalendar } from "@/components/app/date-calendar";
 import { findProduct, type Product, type RoundId } from "@/data/catalog";
 import { useCatalog } from "@/hooks/use-catalog";
 import { activeBranches, useMyCustomer, useMyPrices } from "@/hooks/use-customers";
+import { useServerClock } from "@/hooks/use-server-clock";
 import {
   useCartOrder,
   useConfirmOrder,
@@ -301,6 +302,7 @@ function recentlyOrderedProductIds(orders: Order[], currentOrderId: string): str
 }
 
 function OrderSummaryPage() {
+  useServerClock();
   const navigate = useNavigate();
   const { order: explicitOrderId } = Route.useSearch();
   const { cart, isLoading: cartLoading } = useCartOrder();

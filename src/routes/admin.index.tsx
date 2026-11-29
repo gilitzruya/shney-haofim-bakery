@@ -31,6 +31,7 @@ import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { intakeDayLabel, isNewOrder, nextBusinessDayIso } from "@/lib/admin/dates";
 import { summarizeDay } from "@/lib/admin/selectors";
 import { buildDepartmentReports, buildPickingReport } from "@/lib/admin/reports";
+import { serverNowMs } from "@/lib/cutoff";
 import {
   formatDate,
   formatIsraelTime,
@@ -135,10 +136,10 @@ function AdminHomePage() {
     }
   };
 
-  // תג "חדש" פוקע בלי קשר לרענון נתונים — שעון מקומי בלבד, בלי קריאת רשת.
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // תג "חדש" פוקע בלי קשר לרענון נתונים — לפי שעון השרת (`serverNowMs`), בלי קריאת רשת נוספת.
+  const [nowMs, setNowMs] = useState(() => serverNowMs());
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    const timer = window.setInterval(() => setNowMs(serverNowMs()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 

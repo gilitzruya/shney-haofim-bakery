@@ -15,6 +15,7 @@ import { CopyLastOrderPrompt } from "@/components/app/copy-last-order-prompt";
 import type { Product } from "@/data/catalog";
 import { useCatalog } from "@/hooks/use-catalog";
 import { useMyCustomer, useMyPrices } from "@/hooks/use-customers";
+import { useServerClock } from "@/hooks/use-server-clock";
 import {
   skippedCopyMessage,
   useAddCartLines,
@@ -247,6 +248,7 @@ function pickCopyCandidate(orders: Order[], targetIso: string): Order | undefine
 const DISMISS_KEY = "copyPromptDismissed";
 
 function OrderCatalogPage() {
+  useServerClock();
   const navigate = useNavigate();
   const { copy, order: explicitOrderId } = Route.useSearch();
   const { auth } = Route.useRouteContext();

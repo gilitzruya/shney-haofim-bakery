@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/lib/api/client";
+import { israelNow } from "@/lib/cutoff";
 
 function nowHHMM(): string {
-  const d = new Date();
+  const d = israelNow();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 

@@ -1,5 +1,5 @@
 import { isBusinessDay, type CutoffException, type CutoffRule } from "@/lib/admin/cutoff-rules";
-import { israelNow, israelPartsFromIso } from "@/lib/cutoff";
+import { israelNow, israelPartsFromIso, serverNowMs } from "@/lib/cutoff";
 import { formatShortDateNumeric, parseDate, toIso } from "@/lib/format";
 
 /** מזיז תאריך ISO במספר ימים. */
@@ -49,7 +49,7 @@ export function nextBusinessDayIso(
 export const NEW_ORDER_WINDOW_MS = 60 * 60 * 1000;
 
 /** האם ההזמנה נוצרה בשעה האחרונה. משווה בין שתי נקודות זמן, ולכן לא תלוי באזור זמן. */
-export function isNewOrder(createdAtIso: string, nowMs: number = Date.now()): boolean {
+export function isNewOrder(createdAtIso: string, nowMs: number = serverNowMs()): boolean {
   const age = nowMs - new Date(createdAtIso).getTime();
   return age >= 0 && age < NEW_ORDER_WINDOW_MS;
 }

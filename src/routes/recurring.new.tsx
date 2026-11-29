@@ -5,12 +5,13 @@ import { useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/app/app-header";
 import { AppShell, PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
-import { DateCalendar, TODAY_ISO } from "@/components/app/date-calendar";
+import { DateCalendar } from "@/components/app/date-calendar";
 import { BranchPicker, FormField, TextInput, WeekdayChips } from "@/components/app/form-controls";
 import { WEEKDAY_LABELS, type RoundId } from "@/data/catalog";
 import { activeBranches, useMyCustomer } from "@/hooks/use-customers";
 import { useMyRecurring } from "@/hooks/use-recurring";
-import { formatCutoff, isCutoffPassed, upcomingStartOptions } from "@/lib/cutoff";
+import { useServerClock } from "@/hooks/use-server-clock";
+import { formatCutoff, isCutoffPassed, israelTodayIso, upcomingStartOptions } from "@/lib/cutoff";
 import { formatLongDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useRecurringDraft } from "@/store/recurring-draft";
@@ -53,7 +54,9 @@ function NewRecurringPage() {
     if (onlyBranchId) setBranchId(onlyBranchId);
   }, [onlyBranchId]);
 
-  const options = useMemo(() => upcomingStartOptions(weekdays, 4), [weekdays]);
+  // מחושב בכל render (חישוב זול) — כך הוא מתעדכן גם כשהשעון מסתנכרן עם השרת.
+  useServerClock();
+  const options = upcomingStartOptions(weekdays, 4);
   const firstAvailable = options.find((o) => !o.blocked) ?? null;
   const nearestBlocked = options[0]?.blocked ? options[0] : null;
 
@@ -165,7 +168,7 @@ function NewRecurringPage() {
                   value={startDate}
                   onSelect={setStartDate}
                   isEnabled={(iso, d) =>
-                    iso > TODAY_ISO && weekdays.includes(d.getDay()) && !isCutoffPassed(iso)
+                    iso > israelTodayIso() && weekdays.includes(d.getDay()) && !isCutoffPassed(iso)
                   }
                 />
                 <div className="text-[11.5px] text-muted-foreground">

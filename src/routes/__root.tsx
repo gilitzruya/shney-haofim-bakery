@@ -18,6 +18,7 @@ import { VersionWatcher } from "@/components/app/version-watcher";
 import { getAuthContext } from "@/lib/auth/auth-context";
 import { useCatalog } from "@/hooks/use-catalog";
 import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
+import { useServerClockSync } from "@/hooks/use-server-clock";
 
 const LOGIN_PATH = "/login";
 const roleHome = (role: "customer" | "admin") => (role === "admin" ? "/admin" : "/catalog");
@@ -156,10 +157,12 @@ function CatalogSync() {
 
 /** אותו עיקרון כמו `CatalogSync`: `cutoffFor`/`isCutoffPassed` (`lib/cutoff.ts`) נצרכים
  * סינכרונית מחוץ ל-React בכל מסך שמציג תאריכי אספקה (קטלוג, סיכום, הזמנות קבועות,
- * דוחות ניהול) — לכן כללי הסגירה חייבים להיטען פעם אחת ברמת ה-root. */
+ * דוחות ניהול) — לכן כללי הסגירה חייבים להיטען פעם אחת ברמת ה-root. גם "עכשיו" שהם משווים
+ * אליו מגיע משעון השרת ולא מהמכשיר (`useServerClockSync`). */
 function CutoffSync() {
   useCutoffRules();
   useCutoffExceptions();
+  useServerClockSync();
   return null;
 }
 

@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { WEEKDAY_LABELS } from "@/data/catalog";
+import { useServerClock } from "@/hooks/use-server-clock";
 import { israelNow } from "@/lib/cutoff";
 import { toIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,9 +22,12 @@ const HE_MONTHS = [
   "דצמבר",
 ];
 
-const now = israelNow();
-const TODAY = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-export const TODAY_ISO = toIso(TODAY);
+/** תחילת היום של היום לפי שעון ישראל (שעון השרת). מחושב בכל render — לא פעם אחת בטעינת הקוד,
+ * כדי שחלון שנשאר פתוח מאתמול, או שנפתח לפני שהשעון הסתנכרן, לא יציג "היום" שגוי. */
+function israelToday(): Date {
+  const now = israelNow();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
 
 function buildMonth(year: number, month: number) {
   const first = new Date(year, month, 1);
@@ -48,6 +52,9 @@ interface DateCalendarProps {
 
 /** לוח שנה חודשי (7 עמודות) עם ניווט בין חודשים */
 export function DateCalendar({ value, onSelect, isEnabled, renderMarks }: DateCalendarProps) {
+  useServerClock();
+  const TODAY = israelToday();
+  const TODAY_ISO = toIso(TODAY);
   const [month, setMonth] = useState({ year: TODAY.getFullYear(), month: TODAY.getMonth() });
   const cells = buildMonth(month.year, month.month);
   const canGoBack = new Date(month.year, month.month, 1) > new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);

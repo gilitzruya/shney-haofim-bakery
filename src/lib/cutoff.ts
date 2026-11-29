@@ -82,7 +82,39 @@ export function israelPartsFromIso(iso: string): { date: string; time: string } 
   return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
 }
 
-/** השעה הנוכחית לפי שעון ישראל (כאובייקט Date בשעון מקומי-וירטואלי) */
+/**
+ * שעון השרת. לא סומכים על השעון של המכשיר — לקוח שהשעון במחשב שלו מקדים ביממה ראה את מחר
+ * כ"היום" ונחסם מהזמנה שהשרת היה מקבל (29.11). לכן לוקחים את הזמן מהשרת פעם אחת, ומשם סופרים
+ * עם `performance.now()` — שעון־עצר של הדפדפן ששינוי השעה במכשיר לא משפיע עליו.
+ * עד הסנכרון הראשון (או בלי רשת) — השעון של המכשיר, כמו קודם.
+ */
+let serverClock: { serverMs: number; perfMs: number } | null = null;
+let serverClockVersion = 0;
+const serverClockListeners = new Set<() => void>();
+
+/** מעגן את השעון לזמן שהשרת החזיר (`serverMs`) ברגע `perfMs` של `performance.now()`. */
+export function applyServerClock(serverMs: number, perfMs: number): void {
+  serverClock = { serverMs, perfMs };
+  serverClockVersion++;
+  serverClockListeners.forEach((listener) => listener());
+}
+
+/** הרגע הנוכחי (ms מאז 1970) לפי שעון השרת. */
+export function serverNowMs(): number {
+  return serverClock ? serverClock.serverMs + (performance.now() - serverClock.perfMs) : Date.now();
+}
+
+/** ל-`useSyncExternalStore`: מסכים שמציגים תאריכים מתרנדרים מחדש כשהשעון מסתנכרן. */
+export function subscribeServerClock(listener: () => void): () => void {
+  serverClockListeners.add(listener);
+  return () => serverClockListeners.delete(listener);
+}
+
+export function getServerClockVersion(): number {
+  return serverClockVersion;
+}
+
+/** השעה הנוכחית לפי שעון ישראל (כאובייקט Date בשעון מקומי-וירטואלי), לפי שעון השרת. */
 export function israelNow(): Date {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Jerusalem",
@@ -93,12 +125,18 @@ export function israelNow(): Date {
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
-  }).formatToParts(new Date());
+  }).formatToParts(new Date(serverNowMs()));
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   const d = new Date(2000, 0, 1);
   d.setFullYear(get("year"), get("month") - 1, get("day"));
   d.setHours(get("hour") % 24, get("minute"), get("second"), 0);
   return d;
+}
+
+/** התאריך של היום לפי שעון ישראל, "YYYY-MM-DD". */
+export function israelTodayIso(): string {
+  const now = israelNow();
+  return `${now.getFullYear()}-${`${now.getMonth() + 1}`.padStart(2, "0")}-${`${now.getDate()}`.padStart(2, "0")}`;
 }
 
 export interface StartOption {
