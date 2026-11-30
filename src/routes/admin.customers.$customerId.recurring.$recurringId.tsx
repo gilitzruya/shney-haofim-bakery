@@ -182,20 +182,18 @@ function RecurringEditor({ customer, rec }: { customer: Customer; rec: Recurring
 
   if (adding) {
     return (
-      <AdminShell>
-        <OrderProductPicker
-          quantities={quantities}
-          total={total}
-          priceMap={priceMap}
-          onSetQty={(id, qty) => setQty(id, qty)}
-          onBumpQty={(id, delta) => {
-            const product = findProduct(id);
-            if (!product) return;
-            setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
-          }}
-          onDone={() => setAdding(false)}
-        />
-      </AdminShell>
+      <OrderProductPicker
+        quantities={quantities}
+        total={total}
+        priceMap={priceMap}
+        onSetQty={(id, qty) => setQty(id, qty)}
+        onBumpQty={(id, delta) => {
+          const product = findProduct(id);
+          if (!product) return;
+          setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
+        }}
+        onDone={() => setAdding(false)}
+      />
     );
   }
 

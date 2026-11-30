@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AdminShell } from "@/components/admin/admin-shell";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { EmptyState } from "@/components/app/card";
@@ -11,7 +12,15 @@ import { formatPrice } from "@/lib/format";
 import { priceFor } from "@/lib/admin/pricing";
 import { useCatalog } from "@/hooks/use-catalog";
 
-/** בורר מוצרים לצד הניהול — תצוגה זהה לקטלוג של הלקוח. */
+/** גובה הכותרת הדביקה (ניווט + כותרת + קטגוריות + חיפוש) — נקודת הייחוס לגלילה. */
+function headerOffset() {
+  if (typeof document === "undefined") return 150;
+  const header = document.querySelector("header");
+  return header ? Math.round(header.getBoundingClientRect().height) : 150;
+}
+
+/** בורר מוצרים לצד הניהול — תצוגה זהה לקטלוג של הלקוח, כולל כותרת דביקה עם הקטגוריות
+ * והחיפוש וקטגוריה פעילה שעוקבת אחרי הגלילה. עוטף את עצמו ב-`AdminShell`. */
 export function OrderProductPicker({
   quantities,
   onSetQty,
@@ -26,7 +35,7 @@ export function OrderProductPicker({
   onDone: () => void;
   total: number;
   /** מחירון הלקוח (productId → price); מוצר בלי חריגה מוצג במחיר הקטלוג. */
-  priceMap: Record<string, number>;
+  priceMap: Record<string, number> | undefined;
 }) {
   const { categories: catalogCategories } = useCatalog();
   // מחיר הלקוח בפועל גם בבורר, לא רק בסיכום.
@@ -41,6 +50,8 @@ export function OrderProductPicker({
   const [category, setCategory] = useState(CATEGORIES[0]?.id ?? "");
   const [query, setQuery] = useState("");
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  // בזמן גלילה יזומה לקטגוריה — לא לעדכן את הטאב הפעיל לפי הגלילה (אחרת הוא "קופץ" בדרך).
+  const lockRef = useRef(false);
 
   const searching = query.trim().length > 0;
   const searchResults = useMemo(() => {
@@ -51,40 +62,73 @@ export function OrderProductPicker({
     );
   }, [query, CATEGORIES]);
 
+  useEffect(() => {
+    if (searching) return;
+    const onScroll = () => {
+      if (lockRef.current) return;
+      const anchor = headerOffset() + 12;
+      let current = CATEGORIES[0]?.id ?? "";
+      for (const c of CATEGORIES) {
+        const el = sectionRefs.current[c.id];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= anchor) current = c.id;
+      }
+      setCategory((prev) => (prev === current ? prev : current));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [searching, CATEGORIES]);
+
   const goToCategory = (id: string) => {
     setCategory(id);
-    const el = sectionRefs.current[id];
-    if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY - 140;
-    window.scrollTo({ top: Math.max(top, 0), behavior: "smooth" });
+    if (!sectionRefs.current[id]) return;
+    lockRef.current = true;
+    const scrollToSection = () => {
+      const node = sectionRefs.current[id];
+      if (!node) return;
+      const top = node.getBoundingClientRect().top + window.scrollY - headerOffset() - 6;
+      window.scrollTo({ top: Math.max(top, 0), behavior: "smooth" });
+    };
+    requestAnimationFrame(scrollToSection);
+    window.setTimeout(scrollToSection, 120);
+    window.setTimeout(() => {
+      lockRef.current = false;
+    }, 900);
   };
 
   const selectedCount = Object.keys(quantities).filter((id) => (quantities[id] ?? 0) > 0).length;
 
   return (
-    <>
-      <Section className="pt-4 pb-28">
-        <PageTitleBar title="בחירת מוצרים" onBack={onDone} />
-        {searching ? null : (
-          <div className="mb-2">
-            <Tabs
-              tabs={CATEGORIES.map((c) => ({ id: c.id, label: c.name }))}
-              value={category}
-              onChange={goToCategory}
-            />
+    <AdminShell
+      header={
+        <>
+          <PageTitleBar title="בחירת מוצרים" onBack={onDone} />
+          {searching ? null : (
+            <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5">
+              <Tabs
+                tabs={CATEGORIES.map((c) => ({ id: c.id, label: c.name }))}
+                value={category}
+                onChange={goToCategory}
+              />
+            </div>
+          )}
+          <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="חיפוש מוצר"
+                aria-label="חיפוש מוצר"
+                className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
+              />
+            </div>
           </div>
-        )}
-        <div className="relative mb-1">
-          <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="חיפוש מוצר"
-            aria-label="חיפוש מוצר"
-            className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
-          />
-        </div>
-
+        </>
+      }
+    >
+      <Section className="pb-28">
         <div className="mt-3.5">
           {searching ? (
             searchResults.length === 0 ? (
@@ -139,6 +183,6 @@ export function OrderProductPicker({
           </Button>
         </div>
       </div>
-    </>
+    </AdminShell>
   );
 }

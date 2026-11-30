@@ -25,19 +25,20 @@ export const ADMIN_NAV = [
   { to: "/admin/cutoff", label: "שעות סגירה" },
 ] as const;
 
-/** מעטפת מסכי הניהול — נשענת על אותו קנבס ושפה ויזואלית של צד הלקוח. */
-export function AdminShell({ children }: { children: ReactNode }) {
+/** מעטפת מסכי הניהול — נשענת על אותו קנבס ושפה ויזואלית של צד הלקוח. `header` נכנס לתוך
+ * הכותרת הדביקה (כמו `children` של `AppHeader` בצד הלקוח) — למשל קטגוריות וחיפוש בבורר מוצרים. */
+export function AdminShell({ children, header }: { children: ReactNode; header?: ReactNode | undefined }) {
   return (
     <AppShell>
       <div className="relative z-10 flex w-full flex-1 flex-col">
-        <AdminHeader />
+        <AdminHeader>{header}</AdminHeader>
         {children}
       </div>
     </AppShell>
   );
 }
 
-function AdminHeader() {
+function AdminHeader({ children }: { children?: ReactNode | undefined }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -79,6 +80,7 @@ function AdminHeader() {
           <img src={logo} alt="לוגו מאפיית שני האופים" className="size-[34px] shrink-0 object-contain md:size-[38px]" />
         </Link>
       </div>
+      {children}
       {open ? <AdminSideMenu onClose={() => setOpen(false)} /> : null}
     </header>
   );

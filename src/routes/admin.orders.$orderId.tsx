@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
-import { FileText, Info, MapPin, Pencil, Phone, Plus, RotateCcw, XCircle } from "lucide-react";
+import { Copy, FileText, Info, MapPin, Pencil, Phone, Plus, RotateCcw, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -335,20 +335,18 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
 
   if (editing && adding) {
     return (
-      <AdminShell>
-        <OrderProductPicker
-          quantities={quantities}
-          total={total}
-          priceMap={priceMap}
-          onSetQty={(id, qty) => setQty(id, qty)}
-          onBumpQty={(id, delta) => {
-            const product = findProduct(id);
-            if (!product) return;
-            setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
-          }}
-          onDone={() => setAdding(false)}
-        />
-      </AdminShell>
+      <OrderProductPicker
+        quantities={quantities}
+        total={total}
+        priceMap={priceMap}
+        onSetQty={(id, qty) => setQty(id, qty)}
+        onBumpQty={(id, delta) => {
+          const product = findProduct(id);
+          if (!product) return;
+          setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
+        }}
+        onDone={() => setAdding(false)}
+      />
     );
   }
 
@@ -412,24 +410,38 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                 הוספת מוצרים
               </button>
             </div>
-          ) : isCancelled || order.status === "completed" ? null : (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={startEdit}
-                className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary"
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {isCancelled || order.status === "completed" ? null : (
+                <>
+                  <button
+                    type="button"
+                    onClick={startEdit}
+                    className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary"
+                  >
+                    <Pencil className="size-3.5" />
+                    עריכת ההזמנה
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancel(true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-destructive bg-destructive-bg px-3 py-1.5 text-[12px] font-bold text-destructive"
+                  >
+                    <XCircle className="size-3.5" />
+                    ביטול ההזמנה
+                  </button>
+                </>
+              )}
+              {/* שכפול לכל הזמנה, גם שהושלמה או בוטלה — נפתח כהזמנה חדשה בשם הלקוח, ממולאת. */}
+              <Link
+                to="/admin/customers/$customerId/new-order"
+                params={{ customerId: order.customerId }}
+                search={{ type: "onetime", copyFrom: order.id }}
+                className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary no-underline"
               >
-                <Pencil className="size-3.5" />
-                עריכת ההזמנה
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancel(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-destructive bg-destructive-bg px-3 py-1.5 text-[12px] font-bold text-destructive"
-              >
-                <XCircle className="size-3.5" />
-                ביטול ההזמנה
-              </button>
+                <Copy className="size-3.5" />
+                שכפול כהזמנה חדשה
+              </Link>
             </div>
           )}
           <h2 className="text-[15px] font-bold text-heading">מוצרים בהזמנה</h2>

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router";
 import { MapPin, Phone, Plus, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -20,20 +20,25 @@ import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
+import { RecentProductsSuggestions } from "@/components/app/recent-products";
 import { BranchPicker, FormField, TextInput, WeekdayChips } from "@/components/app/form-controls";
-import { findProduct, ROUNDS, WEEKDAY_LABELS } from "@/data/catalog";
+import { findProduct, ROUNDS, WEEKDAY_LABELS, type Product } from "@/data/catalog";
 import type { RoundId } from "@/data/catalog";
 import { activeBranches, useCustomer, useCustomerPriceMap } from "@/hooks/use-customers";
-import { useAdminCreateOrder } from "@/hooks/use-orders";
+import { useCatalog } from "@/hooks/use-catalog";
+import { skippedCopyMessage, useAdminCreateOrder, useCustomerOrders, useOrder } from "@/hooks/use-orders";
 import { useCreateRecurring } from "@/hooks/use-recurring";
 import { errorMessage } from "@/lib/error-message";
 import { tomorrowIso } from "@/lib/admin/dates";
 import { priceFor } from "@/lib/admin/pricing";
-import { clampQty, formatLongDate, formatPhone, formatPrice } from "@/lib/format";
+import { clampQty, formatLongDate, formatPhone, formatPrice, orderNumberLabel } from "@/lib/format";
+import { recentlyOrderedProductIds } from "@/lib/recent-products";
 
 export const Route = createFileRoute("/admin/customers/$customerId/new-order")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    type: search["type"] === "recurring" ? ("recurring" as const) : ("onetime" as const),
+  // copyFrom — שכפול הזמנה קיימת של הלקוח: המוצרים, הכמויות, הסניף והסבב ממולאים ממנה.
+  validateSearch: (search: Record<string, unknown>): { type: "onetime" | "recurring"; copyFrom?: string } => ({
+    type: search["type"] === "recurring" ? "recurring" : "onetime",
+    ...(typeof search["copyFrom"] === "string" ? { copyFrom: search["copyFrom"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -50,7 +55,7 @@ export const Route = createFileRoute("/admin/customers/$customerId/new-order")({
 
 function NewCustomerOrderPage() {
   const { customerId } = useParams({ from: "/admin/customers/$customerId/new-order" });
-  const { type } = Route.useSearch();
+  const { type, copyFrom } = Route.useSearch();
   const isRecurring = type === "recurring";
   const createRecurring = useCreateRecurring();
   const { customer, isLoading } = useCustomer(customerId);
@@ -101,6 +106,37 @@ function NewCustomerOrderPage() {
       else next[productId] = qty;
       return next;
     });
+
+  // שכפול: ממלאים פעם אחת, אחרי שההזמנה המקורית, הלקוח והקטלוג נטענו. מוצר שנמחק או סומן כלא
+  // זמין לא מועתק (השרת היה דוחה בגללו את כל ההזמנה) — ומדווח, כמו בשכפול בצד הלקוח.
+  // המחירים לא מועתקים: ההזמנה החדשה מתומחרת לפי המחירון הנוכחי של הלקוח.
+  const { order: source } = useOrder(copyFrom);
+  const { categories } = useCatalog();
+  const copiedRef = useRef(false);
+  useEffect(() => {
+    if (copiedRef.current || !source || !customer || categories.length === 0) return;
+    copiedRef.current = true;
+    if (source.customerId !== customer.id) return;
+    const copied: Record<string, number> = {};
+    const skipped: string[] = [];
+    for (const line of source.lines) {
+      const product = findProduct(line.productId);
+      if (product?.available) copied[line.productId] = line.qty;
+      else skipped.push(line.productName);
+    }
+    setQuantities(copied);
+    if (source.branch && activeBranches(customer).some((b) => b.id === source.branch?.id)) setBranchId(source.branch.id);
+    if (customer.allowedRounds.includes(source.round)) setRound(source.round);
+    if (skipped.length > 0) toast.warning(skippedCopyMessage(skipped));
+  }, [source, customer, categories]);
+
+  // "מוצרים שהלקוח הזמין לאחרונה" (החלטה 27, כמו בסיכום של הלקוח) — רק מוצרים זמינים שלא בהזמנה,
+  // במחיר הלקוח. ההזמנה החדשה עוד לא שמורה, כך שאין הזמנה נוכחית להחריג.
+  const { views: customerOrders } = useCustomerOrders(customerId);
+  const suggestions = recentlyOrderedProductIds(customerOrders.map((v) => v.order)).flatMap((id): Product[] => {
+    const product = findProduct(id);
+    return !quantities[id] && product?.available ? [{ ...product, price: priceFor(product, priceMap) }] : [];
+  });
 
   if (!customer) {
     return (
@@ -175,20 +211,18 @@ function NewCustomerOrderPage() {
 
   if (adding) {
     return (
-      <AdminShell>
-        <OrderProductPicker
-          quantities={quantities}
-          total={total}
-          priceMap={priceMap}
-          onSetQty={(id, qty) => setQty(id, qty)}
-          onBumpQty={(id, delta) => {
-            const product = findProduct(id);
-            if (!product) return;
-            setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
-          }}
-          onDone={() => setAdding(false)}
-        />
-      </AdminShell>
+      <OrderProductPicker
+        quantities={quantities}
+        total={total}
+        priceMap={priceMap}
+        onSetQty={(id, qty) => setQty(id, qty)}
+        onBumpQty={(id, delta) => {
+          const product = findProduct(id);
+          if (!product) return;
+          setQty(id, clampQty(product, (quantities[id] ?? 0) + delta));
+        }}
+        onDone={() => setAdding(false)}
+      />
     );
   }
 
@@ -201,6 +235,13 @@ function NewCustomerOrderPage() {
           <Sparkles className="size-3.5" />
           {isRecurring ? "הזמנה קבועה בשם הלקוח" : "הזמנה חד-פעמית בשם הלקוח"}
         </div>
+        {source && source.customerId === customer.id ? (
+          <div className="mb-2.5 text-[12px] text-muted-foreground">
+            שכפול של {orderNumberLabel(source.number)}
+            {source.date ? ` מתאריך ${formatLongDate(source.date)}` : null} — אפשר לשנות תאריך,
+            מוצרים וכמויות לפני היצירה.
+          </div>
+        ) : null}
 
         {blocked ? (
           <EmptyState
@@ -282,6 +323,16 @@ function NewCustomerOrderPage() {
             </div>
 
             <OrderLinesEditor lines={lines} priceMap={priceMap} total={total} onSetQty={setQty} />
+
+            {isRecurring ? null : (
+              <RecentProductsSuggestions
+                title="מוצרים שהלקוח הזמין לאחרונה"
+                products={suggestions}
+                onAdd={(product, qty) => {
+                  if (qty > 0) setQty(product.id, clampQty(product, qty));
+                }}
+              />
+            )}
           </>
         )}
       </Section>
