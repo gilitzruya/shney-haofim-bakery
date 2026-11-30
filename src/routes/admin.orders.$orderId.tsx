@@ -106,9 +106,13 @@ function VirtualOccurrenceDetailPage({ recurringId, date }: { recurringId: strin
         <Card>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[14.5px] font-bold text-heading">{formatLongDate(order.date!)}</span>
-            <span className="rounded-full bg-card-muted px-3 py-[3px] text-[10.5px] font-bold text-muted-foreground">
+            <Link
+              to="/admin/customers/$customerId/recurring/$recurringId"
+              params={{ customerId: order.customerId, recurringId }}
+              className="rounded-full bg-card-muted px-3 py-[3px] text-[10.5px] font-bold text-muted-foreground"
+            >
               קבועה
-            </span>
+            </Link>
           </div>
           <div className="mt-1.5 text-[12px] text-muted-foreground">
             {roundLabel(order.round)} · {order.lines.length} פריטים
@@ -363,6 +367,16 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
             {currentLines.length} פריטים
             {order.branch ? ` · סניף ${order.branch.name}` : null}
           </div>
+          {/* הזמנה שמומשה מהזמנה קבועה — קישור חזרה לתבנית (PRD §4). */}
+          {order.recurringId ? (
+            <Link
+              to="/admin/customers/$customerId/recurring/$recurringId"
+              params={{ customerId: order.customerId, recurringId: order.recurringId }}
+              className="mt-1.5 inline-block rounded-full bg-card-muted px-3 py-[3px] text-[10.5px] font-bold text-muted-foreground"
+            >
+              מתוך הזמנה קבועה
+            </Link>
+          ) : null}
           <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-[12px] text-muted-foreground">
             {(order.branch?.address ?? view.customerAddress) ? (
               <span className="flex items-center gap-1.5">

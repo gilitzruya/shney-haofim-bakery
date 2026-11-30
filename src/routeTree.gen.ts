@@ -37,6 +37,7 @@ import { Route as RecurringRecurringIdEditRouteImport } from './routes/recurring
 import { Route as AdminCustomersCustomerIdIndexRouteImport } from './routes/admin.customers.$customerId.index'
 import { Route as AdminCustomersCustomerIdNewOrderRouteImport } from './routes/admin.customers.$customerId.new-order'
 import { Route as AdminCustomersCustomerIdOrdersRouteImport } from './routes/admin.customers.$customerId.orders'
+import { Route as AdminCustomersCustomerIdRecurringRecurringIdRouteImport } from './routes/admin.customers.$customerId.recurring.$recurringId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -184,6 +185,12 @@ const AdminCustomersCustomerIdOrdersRoute =
     path: '/customers/$customerId/orders',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminCustomersCustomerIdRecurringRecurringIdRoute =
+  AdminCustomersCustomerIdRecurringRecurringIdRouteImport.update({
+    id: '/customers/$customerId/recurring/$recurringId',
+    path: '/customers/$customerId/recurring/$recurringId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByFullPath {
   '/admin/customers/$customerId/new-order': typeof AdminCustomersCustomerIdNewOrderRoute
   '/admin/customers/$customerId/orders': typeof AdminCustomersCustomerIdOrdersRoute
   '/admin/customers/$customerId/': typeof AdminCustomersCustomerIdIndexRoute
+  '/admin/customers/$customerId/recurring/$recurringId': typeof AdminCustomersCustomerIdRecurringRecurringIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -243,6 +251,7 @@ export interface FileRoutesByTo {
   '/admin/customers/$customerId/new-order': typeof AdminCustomersCustomerIdNewOrderRoute
   '/admin/customers/$customerId/orders': typeof AdminCustomersCustomerIdOrdersRoute
   '/admin/customers/$customerId': typeof AdminCustomersCustomerIdIndexRoute
+  '/admin/customers/$customerId/recurring/$recurringId': typeof AdminCustomersCustomerIdRecurringRecurringIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -274,6 +283,7 @@ export interface FileRoutesById {
   '/admin/customers/$customerId/new-order': typeof AdminCustomersCustomerIdNewOrderRoute
   '/admin/customers/$customerId/orders': typeof AdminCustomersCustomerIdOrdersRoute
   '/admin/customers/$customerId/': typeof AdminCustomersCustomerIdIndexRoute
+  '/admin/customers/$customerId/recurring/$recurringId': typeof AdminCustomersCustomerIdRecurringRecurringIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$customerId/new-order'
     | '/admin/customers/$customerId/orders'
     | '/admin/customers/$customerId/'
+    | '/admin/customers/$customerId/recurring/$recurringId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -335,6 +346,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$customerId/new-order'
     | '/admin/customers/$customerId/orders'
     | '/admin/customers/$customerId'
+    | '/admin/customers/$customerId/recurring/$recurringId'
   id:
     | '__root__'
     | '/'
@@ -365,6 +377,7 @@ export interface FileRouteTypes {
     | '/admin/customers/$customerId/new-order'
     | '/admin/customers/$customerId/orders'
     | '/admin/customers/$customerId/'
+    | '/admin/customers/$customerId/recurring/$recurringId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -582,6 +595,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminCustomersCustomerIdOrdersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/customers/$customerId/recurring/$recurringId': {
+      id: '/admin/customers/$customerId/recurring/$recurringId'
+      path: '/customers/$customerId/recurring/$recurringId'
+      fullPath: '/admin/customers/$customerId/recurring/$recurringId'
+      preLoaderRoute: typeof AdminCustomersCustomerIdRecurringRecurringIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
   }
 }
 
@@ -600,6 +620,7 @@ interface AdminRouteChildren {
   AdminCustomersCustomerIdNewOrderRoute: typeof AdminCustomersCustomerIdNewOrderRoute
   AdminCustomersCustomerIdOrdersRoute: typeof AdminCustomersCustomerIdOrdersRoute
   AdminCustomersCustomerIdIndexRoute: typeof AdminCustomersCustomerIdIndexRoute
+  AdminCustomersCustomerIdRecurringRecurringIdRoute: typeof AdminCustomersCustomerIdRecurringRecurringIdRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -617,6 +638,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCustomersCustomerIdNewOrderRoute: AdminCustomersCustomerIdNewOrderRoute,
   AdminCustomersCustomerIdOrdersRoute: AdminCustomersCustomerIdOrdersRoute,
   AdminCustomersCustomerIdIndexRoute: AdminCustomersCustomerIdIndexRoute,
+  AdminCustomersCustomerIdRecurringRecurringIdRoute:
+    AdminCustomersCustomerIdRecurringRecurringIdRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)

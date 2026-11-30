@@ -357,7 +357,11 @@ function CustomerDetailPage() {
                 <div className="divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-card">
                   {recurring.map((r) => (
                     <div key={r.id} className="flex items-center gap-3 px-4 py-3">
-                      <div className="min-w-0 flex-1">
+                      <Link
+                        to="/admin/customers/$customerId/recurring/$recurringId"
+                        params={{ customerId: customer.id, recurringId: r.id }}
+                        className="min-w-0 flex-1 text-start"
+                      >
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-[13.5px] font-semibold text-foreground">{r.name}</span>
                           <Chip tone={r.status === "active" ? "neutral" : "muted"}>
@@ -369,11 +373,11 @@ function CustomerDetailPage() {
                           {linesCount(r.lines)} פריטים
                           {branchName(customer, r.branchId) ? ` · סניף ${branchName(customer, r.branchId)}` : null}
                         </div>
-                        {/* תבנית מלפני שהוגדרו סניפים — עד שתשויך (בעריכה בצד הלקוח), ההזמנות ממנה יוצאות בלי סניף. */}
+                        {/* תבנית מלפני שהוגדרו סניפים — עד שתשויך (בעריכה כאן או בצד הלקוח), ההזמנות ממנה יוצאות בלי סניף. */}
                         {r.status !== "cancelled" && !r.branchId && activeBranches(customer).length > 0 ? (
                           <div className="mt-0.5 text-[11.5px] font-semibold text-destructive">ללא סניף</div>
                         ) : null}
-                      </div>
+                      </Link>
                       {r.status !== "cancelled" ? (
                         <button
                           type="button"

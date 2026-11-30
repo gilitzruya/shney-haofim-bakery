@@ -15,12 +15,12 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { OrderLinesEditor, RoundPicker } from "@/components/admin/order-lines-editor";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
 import { BranchPicker, FormField, TextInput, WeekdayChips } from "@/components/app/form-controls";
-import { ProductPlaceholder, QuantityStepper } from "@/components/app/product-card";
 import { findProduct, ROUNDS, WEEKDAY_LABELS } from "@/data/catalog";
 import type { RoundId } from "@/data/catalog";
 import { activeBranches, useCustomer, useCustomerPriceMap } from "@/hooks/use-customers";
@@ -29,8 +29,7 @@ import { useCreateRecurring } from "@/hooks/use-recurring";
 import { errorMessage } from "@/lib/error-message";
 import { tomorrowIso } from "@/lib/admin/dates";
 import { priceFor } from "@/lib/admin/pricing";
-import { clampQty, formatLongDate, formatPhone, formatPrice, formatQty } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { clampQty, formatLongDate, formatPhone, formatPrice } from "@/lib/format";
 
 export const Route = createFileRoute("/admin/customers/$customerId/new-order")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -251,30 +250,8 @@ function NewCustomerOrderPage() {
                   <BranchPicker branches={branches} value={activeBranchId} onChange={setBranchId} />
                 </div>
               ) : null}
-              <div className="mt-3 flex flex-col gap-2">
-                <div className="text-[12px] font-semibold text-muted-foreground">סבב אספקה</div>
-                {allowedRounds.length === 0 ? (
-                  <div className="text-[12.5px] text-destructive">ללקוח אין הרשאת סבב. יש לעדכן בכרטיס הלקוח.</div>
-                ) : (
-                  <div className="flex flex-col gap-2 md:flex-row">
-                    {allowedRounds.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => setRound(r.id)}
-                        className={cn(
-                          "flex flex-1 items-center justify-between rounded-xl border px-3.5 py-3 text-start",
-                          activeRound === r.id
-                            ? "border-[1.5px] border-primary bg-primary-soft"
-                            : "border-border bg-card",
-                        )}
-                      >
-                        <span className="text-[13.5px] font-semibold text-foreground">{r.label}</span>
-                        <span className="text-[12px] text-muted-foreground">{r.time}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div className="mt-3">
+                <RoundPicker rounds={allowedRounds} value={activeRound} onChange={setRound} />
               </div>
               <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-[12px] text-muted-foreground">
                 <span className="flex items-center gap-1.5">
@@ -304,57 +281,7 @@ function NewCustomerOrderPage() {
               <h2 className="text-[15px] font-bold text-heading">מוצרים בהזמנה</h2>
             </div>
 
-            <div className="flex flex-col gap-2">
-              {lines.length === 0 ? (
-                <EmptyState title="אין מוצרים בהזמנה" description="אפשר להוסיף מוצרים בכפתור הוספת מוצרים." />
-              ) : (
-                lines.map((line) => {
-                  const product = findProduct(line.productId);
-                  if (!product) return null;
-                  const unitPrice = priceFor(product, priceMap);
-                  return (
-                    <Card key={line.productId} className="flex items-center gap-2.5">
-                      {product.imageUrl ? (
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          loading="lazy"
-                          className="aspect-square size-[56px] shrink-0 rounded-[10px] object-contain"
-                        />
-                      ) : (
-                        <ProductPlaceholder className="size-[56px]" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[15px] font-bold text-foreground">{product.name}</div>
-                        <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                          קוד פריט: <span className="font-semibold text-foreground">{product.sku ?? product.id}</span>
-                        </div>
-                        <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                          {formatQty(line.qty, product.unit)} × {formatPrice(unitPrice)} ={" "}
-                          <span className="font-semibold text-foreground">{formatPrice(unitPrice * line.qty)}</span>
-                        </div>
-                      </div>
-                      <QuantityStepper
-                        product={product}
-                        qty={line.qty}
-                        compact
-                        onChange={(delta) => setQty(product.id, clampQty(product, line.qty + delta))}
-                        onSetQty={(qty) => setQty(product.id, qty)}
-                      />
-                    </Card>
-                  );
-                })
-              )}
-            </div>
-
-            <Card className="mt-3 bg-card-muted">
-              <div className="flex items-center justify-between">
-                <span className="text-[13.5px] font-bold text-foreground">
-                  סה״כ <span className="text-[11px] font-normal text-muted-foreground">(לפני מע״מ)</span>
-                </span>
-                <span className="text-[19px] font-bold text-heading">{formatPrice(total)}</span>
-              </div>
-            </Card>
+            <OrderLinesEditor lines={lines} priceMap={priceMap} total={total} onSetQty={setQty} />
           </>
         )}
       </Section>

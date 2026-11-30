@@ -124,11 +124,12 @@ export function useCustomerRecurring(customerId: string | undefined) {
 
 function useInvalidateRecurring() {
   const queryClient = useQueryClient();
-  return (id?: string, customerId?: string) => {
+  return (id?: string) => {
     void queryClient.invalidateQueries({ queryKey: myRecurringQueryKey });
     void queryClient.invalidateQueries({ queryKey: ["recurring", "occurrences"] });
+    // כל רשימות כרטיסי הלקוח בניהול — עדכון/השהיה/ביטול לא יודעים לאיזה לקוח הם שייכים.
+    void queryClient.invalidateQueries({ queryKey: ["recurring", "byCustomer"] });
     if (id) void queryClient.invalidateQueries({ queryKey: recurringQueryKey(id) });
-    if (customerId) void queryClient.invalidateQueries({ queryKey: customerRecurringQueryKey(customerId) });
   };
 }
 
@@ -175,7 +176,7 @@ export function useCreateRecurring() {
       }
       return data.id as string;
     },
-    onSuccess: (_data, input) => invalidate(undefined, input.customerId),
+    onSuccess: () => invalidate(),
   });
 }
 
