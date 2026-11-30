@@ -5,9 +5,6 @@ import { applyServerClock, getServerClockVersion, subscribeServerClock } from "@
 /** כל כמה זמן חלון פתוח מסתנכרן מחדש (בנוסף לסנכרון כשחוזרים לחלון). */
 const SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
-/** פער גדול מזה בין השרת למכשיר — כנראה תשובה שגויה, לא שעון מכשיר משובש; לא מחילים. */
-const MAX_SKEW_MS = 36 * 60 * 60 * 1000;
-
 /**
  * זמן השרת מכותרת `Date` של בקשה לאתר עצמו (אותו דומיין — הכותרת קריאה). ב-Vercel `Date` הוא
  * רגע התשובה גם כשהקובץ הגיע ממטמון — לא מוסיפים `Age` (זה הקדים את השעון בשעות, 30.11).
@@ -22,7 +19,6 @@ async function syncServerClock(): Promise<void> {
   const receivedAt = performance.now();
   const serverMs = Date.parse(res.headers.get("date") ?? "");
   if (Number.isNaN(serverMs)) return;
-  if (Math.abs(serverMs - Date.now()) > MAX_SKEW_MS) return;
   applyServerClock(serverMs + 500, (sentAt + receivedAt) / 2);
 }
 
