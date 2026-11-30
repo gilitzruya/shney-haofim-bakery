@@ -174,6 +174,67 @@ export interface PickingProduct {
   lines: PickingLine[];
 }
 
+/** סדר הלקוחות בדף הליקוט: לפי קוד לקוח (מספרי), ואז לפי שם — אותו סדר בכל מקום בדף. */
+function byCustomerCode(
+  a: { customerCode: string | null; customerName: string },
+  b: { customerCode: string | null; customerName: string },
+): number {
+  const code = (c: string | null) => Number(c ?? Number.MAX_SAFE_INTEGER);
+  return code(a.customerCode) - code(b.customerCode) || a.customerName.localeCompare(b.customerName, "he");
+}
+
+export interface PickingCustomerItem {
+  productId: string;
+  categoryName: string;
+  productName: string;
+  sku: string | null;
+  unit: Unit;
+  qty: number;
+}
+
+export interface PickingCustomer {
+  key: string;
+  customerCode: string | null;
+  customerName: string;
+  branchName: string | null;
+  note: string | null;
+  items: PickingCustomerItem[];
+}
+
+/**
+ * אותם מוצרים של דף הליקוט, הפוך — לקוח אחרי לקוח, וכל לקוח עם המוצרים שלו (PRD §4.11: דף
+ * "עוגות ומאפים" — מחלקת העוגות מכינה ארגז לכל לקוח). הלקוחות לפי קוד, המוצרים אצל כל לקוח
+ * בסדר שהתקבל (סדר הקטלוג, ולכן מקובצים לפי קטגוריה). הערת ההזמנה פעם אחת ללקוח.
+ */
+export function pickingByCustomer(products: PickingProduct[]): PickingCustomer[] {
+  const customers = new Map<string, PickingCustomer>();
+  for (const product of products) {
+    for (const line of product.lines) {
+      const customer =
+        customers.get(line.key) ??
+        ({
+          key: line.key,
+          customerCode: line.customerCode,
+          customerName: line.customerName,
+          branchName: line.branchName,
+          note: null,
+          items: [],
+        } satisfies PickingCustomer);
+      customers.set(line.key, customer);
+      if (!customer.note && line.note) customer.note = line.note;
+      customer.items.push({
+        productId: product.productId,
+        categoryName: product.categoryName,
+        productName: product.productName,
+        sku: product.sku,
+        unit: product.unit,
+        qty: line.qty,
+      });
+    }
+  }
+  return [...customers.values()].sort(byCustomerCode);
+}
+
 export interface PickingRound {
   round: RoundId;
   products: PickingProduct[];
@@ -239,7 +300,6 @@ export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
     }
   }
 
-  const codeOf = (l: PickingLine) => Number(l.customerCode ?? Number.MAX_SAFE_INTEGER);
   const order = (p: PickingProduct) => catalogOrder.get(p.productId)?.index ?? Number.MAX_SAFE_INTEGER;
 
   return [...byRound.entries()]
@@ -257,8 +317,7 @@ export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
           a.productName.localeCompare(b.productName, "he")
         );
       });
-      for (const p of list)
-        p.lines.sort((a, b) => codeOf(a) - codeOf(b) || a.customerName.localeCompare(b.customerName, "he"));
+      for (const p of list) p.lines.sort(byCustomerCode);
       return {
         round,
         products: list,
