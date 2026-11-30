@@ -5,10 +5,13 @@ import { applyServerClock, getServerClockVersion, subscribeServerClock } from "@
 /** כל כמה זמן חלון פתוח מסתנכרן מחדש (בנוסף לסנכרון כשחוזרים לחלון). */
 const SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
+/** פער גדול מזה בין השרת למכשיר — כנראה תשובה שגויה, לא שעון מכשיר משובש; לא מחילים. */
+const MAX_SKEW_MS = 36 * 60 * 60 * 1000;
+
 /**
- * זמן השרת מכותרת `Date` של בקשה לאתר עצמו (אותו דומיין — הכותרת קריאה; ב-Vercel היא נוצרת
- * בכל תשובה). `Age` — אם התשובה הגיעה ממטמון, כמה שניות היא שכבה בו. הכותרת בשניות שלמות,
- * לכן +500ms לאמצע השנייה, ומעגנים לאמצע זמן הבקשה.
+ * זמן השרת מכותרת `Date` של בקשה לאתר עצמו (אותו דומיין — הכותרת קריאה). ב-Vercel `Date` הוא
+ * רגע התשובה גם כשהקובץ הגיע ממטמון — לא מוסיפים `Age` (זה הקדים את השעון בשעות, 30.11).
+ * הכותרת בשניות שלמות, לכן +500ms לאמצע השנייה, ומעגנים לאמצע זמן הבקשה.
  */
 async function syncServerClock(): Promise<void> {
   const sentAt = performance.now();
@@ -19,11 +22,8 @@ async function syncServerClock(): Promise<void> {
   const receivedAt = performance.now();
   const serverMs = Date.parse(res.headers.get("date") ?? "");
   if (Number.isNaN(serverMs)) return;
-  const ageSeconds = Number(res.headers.get("age") ?? 0);
-  applyServerClock(
-    serverMs + (Number.isFinite(ageSeconds) ? ageSeconds * 1000 : 0) + 500,
-    (sentAt + receivedAt) / 2,
-  );
+  if (Math.abs(serverMs - Date.now()) > MAX_SKEW_MS) return;
+  applyServerClock(serverMs + 500, (sentAt + receivedAt) / 2);
 }
 
 /** מסנכרן את שעון האפליקציה לשעון השרת — פעם אחת ברמת ה-root (`CutoffSync`). */
