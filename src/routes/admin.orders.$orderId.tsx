@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Copy, FileText, Info, MapPin, Pencil, Phone, Plus, RotateCcw, XCircle } from "lucide-react";
+import { Copy, FileText, Info, MapPin, Pencil, Phone, Plus, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -247,20 +247,28 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
     toast.success("ההזמנה שוחזרה");
   };
 
-  /** בעריכה: מחיר חי (מחירון הלקוח) לתצוגה מקדימה. שלא בעריכה: ה-snapshot של ההזמנה. */
+  /** בעריכה: מחיר חי (מחירון הלקוח) לתצוגה מקדימה. שלא בעריכה: ה-snapshot של ההזמנה.
+   * מוצר שנמחק מהקטלוג אחרי שנכנס להזמנה שומר את ה-snapshot שלו (שם, מק"ט, מחיר) — אחרת השמירה
+   * הייתה כותבת אותו בלי שם ובמחיר 0. */
   const currentLines: CartLineInput[] = editing
     ? Object.entries(quantities)
         .filter(([, qty]) => qty > 0)
-        .map(([productId, qty]) => {
+        .flatMap(([productId, qty]): CartLineInput[] => {
           const product = findProduct(productId);
-          return {
-            productId,
-            productName: product?.name ?? productId,
-            sku: product?.sku ?? null,
-            unit: product?.unit ?? "unit",
-            qty,
-            unitPrice: product ? priceFor(product, priceMap) : 0,
-          };
+          if (product) {
+            return [
+              {
+                productId,
+                productName: product.name,
+                sku: product.sku ?? null,
+                unit: product.unit,
+                qty,
+                unitPrice: priceFor(product, priceMap),
+              },
+            ];
+          }
+          const original = order.lines.find((l) => l.productId === productId);
+          return original ? [{ ...original, qty }] : [];
         })
     : order.lines;
 
@@ -484,6 +492,15 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                       onChange={(delta) => setQty(line.productId, clampQty(catalogProduct, line.qty + delta))}
                       onSetQty={(qty) => setQty(line.productId, qty)}
                     />
+                  ) : editing ? (
+                    // מוצר שנמחק מהקטלוג — אין לו כמות מינימום/קפיצה, ולכן רק הסרה מההזמנה.
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="text-[11px] text-destructive">נמחק מהקטלוג</span>
+                      <Button size="sm" variant="secondary" onClick={() => setQty(line.productId, 0)}>
+                        <Trash2 className="size-4" />
+                        הסרה
+                      </Button>
+                    </div>
                   ) : null}
                 </Card>
               );

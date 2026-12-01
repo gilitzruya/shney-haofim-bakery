@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { supabase } from "@/lib/api/client";
 import { applyRuntimeCatalog } from "@/data/catalog";
 import type { Category, DepartmentId, Product, Unit } from "@/data/catalog";
+import { israelTodayIso } from "@/lib/cutoff";
 import { compressImageToBlob } from "@/lib/image-upload";
 
 const BUCKET = "product-images";
@@ -284,5 +285,52 @@ export function useRemoveProduct() {
       if (error) throw error;
     },
     onSuccess: invalidate,
+  });
+}
+
+export interface ProductDependencies {
+  /** לקוחות עם מחיר מיוחד למוצר. */
+  specialPrices: number;
+  /** הזמנות קבועות (פעילות או מושהות) שהמוצר נמצא בהן. */
+  recurringOrders: number;
+  /** הזמנות מאושרות שעוד לא סופקו (מהיום והלאה) שהמוצר נמצא בהן. */
+  openOrders: number;
+}
+
+/** מה קשור למוצר — לחלון המחיקה. מחיקה ויצירה מחדש של מוצר מנתקת ממנו את המחירים המיוחדים
+ * וההזמנות הקבועות (2026-12-01, "שחור פרוס"), ולכן החלון מראה אותם לפני שמוחקים. */
+export function useProductDependencies(productId: string | null) {
+  return useQuery({
+    queryKey: ["product-dependencies", productId],
+    enabled: !!productId,
+    staleTime: 0,
+    queryFn: async (): Promise<ProductDependencies> => {
+      if (!productId) return { specialPrices: 0, recurringOrders: 0, openOrders: 0 };
+      const [prices, recurring, orders] = await Promise.all([
+        supabase
+          .from("customer_prices")
+          .select("customer_id", { count: "exact", head: true })
+          .eq("product_id", productId),
+        supabase
+          .from("recurring_order_lines")
+          .select("recurring_id, recurring_orders!inner(status)")
+          .eq("product_id", productId)
+          .neq("recurring_orders.status", "cancelled"),
+        supabase
+          .from("order_lines")
+          .select("order_id, orders!inner(status, delivery_date)")
+          .eq("product_id", productId)
+          .eq("orders.status", "approved")
+          .gte("orders.delivery_date", israelTodayIso()),
+      ]);
+      if (prices.error) throw prices.error;
+      if (recurring.error) throw recurring.error;
+      if (orders.error) throw orders.error;
+      return {
+        specialPrices: prices.count ?? 0,
+        recurringOrders: new Set(recurring.data.map((r) => r.recurring_id)).size,
+        openOrders: new Set(orders.data.map((o) => o.order_id)).size,
+      };
+    },
   });
 }

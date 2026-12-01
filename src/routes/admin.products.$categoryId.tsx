@@ -25,9 +25,11 @@ import { formatPrice, unitLabel } from "@/lib/format";
 import {
   useAddProduct,
   useCatalog,
+  useProductDependencies,
   useRemoveProduct,
   useRenameCategory,
   useUpdateProduct,
+  type ProductDependencies,
   type ProductFormInput,
 } from "@/hooks/use-catalog";
 
@@ -96,6 +98,7 @@ function AdminCategoryPage() {
   const [renaming, setRenaming] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const dependencies = useProductDependencies(confirmRemoveId);
 
   const category = catalog.find((c) => c.id === categoryId);
 
@@ -264,16 +267,67 @@ function AdminCategoryPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>למחוק את {productToRemove?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              המוצר יוסר מהקטלוג ומהזמנות עתידיות, אך הזמנות קיימות שכוללות אותו לא ישתנו.
+              המוצר יוסר מהקטלוג ומההזמנות הקבועות. הזמנות שכבר נוצרו לא ישתנו.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <RemoveProductImpact dependencies={dependencies.data} loading={dependencies.isLoading} />
           <AlertDialogFooter>
             <AlertDialogCancel>ביטול</AlertDialogCancel>
-            <AlertDialogAction onClick={removeProduct}>מחיקת המוצר</AlertDialogAction>
+            <AlertDialogAction onClick={removeProduct} disabled={dependencies.isLoading}>
+              מחיקת המוצר
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </AdminShell>
+  );
+}
+
+/**
+ * מה המחיקה תעשה למה שקשור למוצר. מוצר חדש במקום מוצר שנמחק לא יורש את המחירים המיוחדים ואת
+ * ההזמנות הקבועות — ולכן כשיש כאלה, החלון ממליץ לערוך את המוצר במקום למחוק וליצור מחדש.
+ */
+function RemoveProductImpact({
+  dependencies,
+  loading,
+}: {
+  dependencies: ProductDependencies | undefined;
+  loading: boolean;
+}) {
+  if (loading) {
+    return <div className="text-[12.5px] text-muted-foreground">בודקים מה קשור למוצר…</div>;
+  }
+  if (!dependencies) return null;
+  const { specialPrices, recurringOrders, openOrders } = dependencies;
+  if (specialPrices === 0 && recurringOrders === 0 && openOrders === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-2 rounded-[10px] bg-destructive-bg px-3 py-2.5 text-[12.5px] text-destructive">
+      <span className="font-bold">שימו לב — המוצר בשימוש:</span>
+      <ul className="flex list-disc flex-col gap-1 ps-4">
+        {specialPrices > 0 ? (
+          <li>
+            ל-{specialPrices} לקוחות יש מחיר מיוחד למוצר. המחירים לא יעברו למוצר אחר.
+          </li>
+        ) : null}
+        {recurringOrders > 0 ? (
+          <li>
+            המוצר נמצא ב-{recurringOrders === 1 ? "הזמנה קבועה אחת" : `${recurringOrders} הזמנות קבועות`}.
+            מעכשיו הוא לא יסופק בהן.
+          </li>
+        ) : null}
+        {openOrders > 0 ? (
+          <li>
+            המוצר נמצא ב-{openOrders === 1 ? "הזמנה פתוחה אחת" : `${openOrders} הזמנות פתוחות`}. הן
+            יישארו כמו שהן.
+          </li>
+        ) : null}
+      </ul>
+      <span className="font-semibold text-heading">
+        רוצים לשנות מחיר, שם או תמונה? לחצו "ביטול" ואז "עריכת המוצר" — כך המחירים וההזמנות
+        נשמרים. מחיקה מתאימה רק למוצר שיוצא מהמכירה.
+      </span>
+    </div>
   );
 }
 
