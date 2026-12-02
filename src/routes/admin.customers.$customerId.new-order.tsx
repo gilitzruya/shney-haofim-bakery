@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { OrderLinesEditor, RoundPicker } from "@/components/admin/order-lines-editor";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
@@ -121,6 +122,7 @@ function NewCustomerOrderPage() {
   // ריק היה דורס טיוטה שעוד לא נטענה.
   const [draftReady, setDraftReady] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [confirmDeleteDraft, setConfirmDeleteDraft] = useState(false);
   // התוכן של הטיוטה השמורה ב-DB (null = אין טיוטה) — שומרים רק כשמשהו באמת השתנה.
   const savedDraftKey = useRef<string | null>(null);
   const pendingSave = useRef<(() => void) | null>(null);
@@ -283,6 +285,27 @@ function NewCustomerOrderPage() {
   const contact = customer.contacts[0];
   const blocked = Boolean(customer.blocked);
 
+  // מחיקת הטיוטה מהמסך (החלטה 39): בלי עוד שמירות — גם לא השמירה ביציאה מהמסך — ואז חזרה
+  // לכרטיס הלקוח.
+  const discardDraft = () => {
+    setConfirmDeleteDraft(false);
+    creating.current = true;
+    pendingSave.current = null;
+    deleteDraft.mutate(
+      { customerId, kind },
+      {
+        onSuccess: () => {
+          toast.success("הטיוטה נמחקה");
+          void navigate({ to: "/admin/customers/$customerId", params: { customerId } });
+        },
+        onError: (e) => {
+          creating.current = false;
+          toast.error(errorMessage(e, "מחיקת הטיוטה נכשלה"));
+        },
+      },
+    );
+  };
+
   const create = () => {
     if (!activeRound || !auth || (askBranch && !activeBranchId)) return;
     // בזמן היצירה אין שמירות טיוטה, ואחרי שהצליחה — הטיוטה נמחקת.
@@ -389,7 +412,14 @@ function NewCustomerOrderPage() {
         {draftSavedAt ? (
           <div className="mb-2.5 text-[12px] text-muted-foreground">
             טיוטה — נשמרת אוטומטית (נשמרה {formatIsraelDayTime(draftSavedAt)}). אפשר לצאת ולחזור אליה
-            מכרטיס הלקוח.
+            מכרטיס הלקוח.{" "}
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteDraft(true)}
+              className="font-semibold text-destructive underline"
+            >
+              מחיקת הטיוטה
+            </button>
           </div>
         ) : null}
         {source && source.customerId === customer.id ? (
@@ -498,6 +528,12 @@ function NewCustomerOrderPage() {
           </>
         )}
       </Section>
+
+      <DeleteDraftDialog
+        target={confirmDeleteDraft ? { customerName: customer.name, kind } : null}
+        onClose={() => setConfirmDeleteDraft(false)}
+        onConfirm={discardDraft}
+      />
 
       <AlertDialog open={confirmCreate} onOpenChange={setConfirmCreate}>
         <AlertDialogContent dir="rtl" className="text-right">

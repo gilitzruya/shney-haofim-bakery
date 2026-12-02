@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { CustomerForm, toFormValues } from "@/components/admin/customer-form";
 import { CustomerInviteModal } from "@/components/admin/customer-invite-modal";
+import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { EmptyState } from "@/components/app/card";
@@ -42,7 +43,7 @@ import {
   useUpdateCustomer,
 } from "@/hooks/use-customers";
 import { useCancelRecurring, useCustomerRecurring } from "@/hooks/use-recurring";
-import { useAdminOrderDrafts, useDeleteAdminOrderDraft } from "@/hooks/use-admin-drafts";
+import { useAdminOrderDrafts, useDeleteAdminOrderDraft, type AdminDraftKind } from "@/hooks/use-admin-drafts";
 import { errorMessage } from "@/lib/error-message";
 import { formatIsraelDayTime, linesCount } from "@/lib/format";
 import { toE164 } from "@/lib/phone";
@@ -96,6 +97,7 @@ function CustomerDetailPage() {
   const cancelRecurring = useCancelRecurring();
   const { drafts } = useAdminOrderDrafts(customerId);
   const deleteDraft = useDeleteAdminOrderDraft();
+  const [draftToDelete, setDraftToDelete] = useState<AdminDraftKind | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -320,12 +322,7 @@ function CustomerDetailPage() {
                       <button
                         type="button"
                         aria-label="מחיקת הטיוטה"
-                        onClick={() =>
-                          deleteDraft.mutate(
-                            { customerId: customer.id, kind: d.kind },
-                            { onSuccess: () => toast.success("הטיוטה נמחקה") },
-                          )
-                        }
+                        onClick={() => setDraftToDelete(d.kind)}
                         className="text-muted-foreground"
                       >
                         <Trash2 className="size-4" />
@@ -529,6 +526,22 @@ function CustomerDetailPage() {
         phone={inviteQueue[0]?.phone ?? ""}
         appUrl={appUrl}
         onClose={() => setInviteQueue((q) => q.slice(1))}
+      />
+
+      <DeleteDraftDialog
+        target={draftToDelete ? { customerName: customer.name, kind: draftToDelete } : null}
+        onClose={() => setDraftToDelete(null)}
+        onConfirm={() => {
+          if (!draftToDelete) return;
+          deleteDraft.mutate(
+            { customerId: customer.id, kind: draftToDelete },
+            {
+              onSuccess: () => toast.success("הטיוטה נמחקה"),
+              onError: (e) => toast.error(errorMessage(e, "מחיקת הטיוטה נכשלה")),
+            },
+          );
+          setDraftToDelete(null);
+        }}
       />
     </AdminShell>
   );

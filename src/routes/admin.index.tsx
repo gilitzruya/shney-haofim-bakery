@@ -7,6 +7,7 @@ import {
   FileText,
   Receipt,
   RefreshCw,
+  Trash2,
   Truck,
   Users,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { BakingSheet } from "@/components/admin/baking-sheet";
 import { PickingSheet } from "@/components/admin/picking-sheet";
 import { BusinessDaySummaryCard } from "@/components/admin/business-day-summary-card";
+import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { IssueDeliveryNotesDialog } from "@/components/admin/issue-delivery-notes-dialog";
 import { Section } from "@/components/app/app-shell";
 import { Spinner } from "@/components/app/button";
@@ -25,8 +27,9 @@ import { Chip } from "@/components/app/status-chip";
 import { orderDate, useAdminStalledDrafts, useRecentAdminOrders, type AdminOrderView } from "@/hooks/use-orders";
 import { useAdminOrdersForDateWithRecurring, useMaterializeRecurringOccurrence } from "@/hooks/use-recurring";
 import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
-import { useAdminOrderDrafts } from "@/hooks/use-admin-drafts";
+import { useAdminOrderDrafts, useDeleteAdminOrderDraft, type AdminOrderDraft } from "@/hooks/use-admin-drafts";
 import { classifyForIssuing } from "@/lib/admin/accounting";
+import { errorMessage } from "@/lib/error-message";
 import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
 import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { intakeDayLabel, isNewOrder, nextBusinessDayIso } from "@/lib/admin/dates";
@@ -81,6 +84,9 @@ function AdminHomePage() {
 
   const [issuingDocs, setIssuingDocs] = useState(false);
   const [confirmIssue, setConfirmIssue] = useState(false);
+  // מחיקת טיוטת ניהול ישר מ"דורש טיפול" (החלטה 39), עם אישור.
+  const deleteDraft = useDeleteAdminOrderDraft();
+  const [draftToDelete, setDraftToDelete] = useState<AdminOrderDraft | null>(null);
 
   const summary = useMemo(() => summarizeDay(dayViews, date), [dayViews, date]);
   const productionReports = useMemo(() => buildDepartmentReports(dayViews), [dayViews]);
@@ -272,23 +278,35 @@ function AdminHomePage() {
                 />
               ) : null}
               {adminDrafts.map((d) => (
-                <Link
+                <div
                   key={`${d.customerId}-${d.kind}`}
-                  to="/admin/customers/$customerId/new-order"
-                  params={{ customerId: d.customerId }}
-                  search={{ type: d.kind }}
-                  className="flex items-center gap-2 border-b border-dashed border-border py-2.5 no-underline last:border-b-0"
+                  className="flex items-center gap-2 border-b border-dashed border-border py-2.5 last:border-b-0"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-semibold text-foreground">
-                      {d.kind === "recurring" ? "הזמנה קבועה שלא הסתיימה" : "הזמנה שלא הסתיימה"} — {d.customerName}
+                  <Link
+                    to="/admin/customers/$customerId/new-order"
+                    params={{ customerId: d.customerId }}
+                    search={{ type: d.kind }}
+                    className="flex min-w-0 flex-1 items-center gap-2 no-underline"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold text-foreground">
+                        {d.kind === "recurring" ? "הזמנה קבועה שלא הסתיימה" : "הזמנה שלא הסתיימה"} — {d.customerName}
+                      </span>
+                      <span className="block text-[11.5px] text-muted-foreground">
+                        טיוטה שלכם · נשמרה {formatIsraelDayTime(d.updatedAt)}
+                      </span>
                     </span>
-                    <span className="block text-[11.5px] text-muted-foreground">
-                      טיוטה שלכם · נשמרה {formatIsraelDayTime(d.updatedAt)}
-                    </span>
-                  </span>
-                  <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-                </Link>
+                    <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="מחיקת הטיוטה"
+                    onClick={() => setDraftToDelete(d)}
+                    className="shrink-0 p-1 text-muted-foreground"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
               ))}
             </div>
           </div>
@@ -307,6 +325,22 @@ function AdminHomePage() {
         views={dayViews}
         documents={documents}
         onConfirm={(views) => void issueSelected(views)}
+      />
+
+      <DeleteDraftDialog
+        target={draftToDelete}
+        onClose={() => setDraftToDelete(null)}
+        onConfirm={() => {
+          if (!draftToDelete) return;
+          deleteDraft.mutate(
+            { customerId: draftToDelete.customerId, kind: draftToDelete.kind },
+            {
+              onSuccess: () => toast.success("הטיוטה נמחקה"),
+              onError: (e) => toast.error(errorMessage(e, "מחיקת הטיוטה נכשלה")),
+            },
+          );
+          setDraftToDelete(null);
+        }}
       />
     </AdminShell>
   );
