@@ -30,7 +30,7 @@ export function ReportPage({
 }
 
 /** תיבת הערות ריקה: מסגרת בלבד, בלי שורות (~25 מ״מ). */
-export function NotesBox({ keepWithContent = false }: { keepWithContent?: boolean | undefined }) {
+function NotesBox({ keepWithContent = false }: { keepWithContent?: boolean | undefined }) {
   return (
     <div
       className={`mt-auto break-inside-avoid pt-3 ${keepWithContent ? "break-before-avoid" : ""}`}

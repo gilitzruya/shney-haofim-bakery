@@ -1,3 +1,5 @@
+import { AlertTriangle } from "lucide-react";
+
 import { catalogCategories, departmentLabel, type RoundId } from "@/data/catalog";
 import { ReportPage, RoundBadge } from "@/components/admin/report-print";
 import {
@@ -167,8 +169,11 @@ function CustomerColumns({ columns }: { columns: ColumnPiece[][] }) {
                     {continued ? "המשך" : `${customer.items.length} מוצרים`}
                   </span>
                 </div>
+                {/* הערת ההזמנה: מסגרת עבה וכתב שחור מודגש — בולטת בכל מדפסת, גם שחור-לבן (החלטה 36).
+                    הגובה שלה נכלל בחישוב הטורים (noteRows). */}
                 {customer.note && !continued ? (
-                  <div className="px-1 text-[12pt] leading-[1.2]" style={{ color: "#7a5200" }}>
+                  <div className="mx-1.5 my-1 border-[3px] border-black px-1.5 py-0.5 text-[13pt] leading-[1.2] font-bold">
+                    <AlertTriangle className="me-1 inline-block size-[13pt] align-[-2pt]" />
                     הערה: {customer.note}
                   </div>
                 ) : null}

@@ -29,10 +29,21 @@ function itemsByCategory(customer: PickingCustomer): PickingCustomerItem[] {
   return [...categories.values()].flat();
 }
 
-/** גובה משוער של קוביית לקוח: כותרת, הערה ≈ שורה, פס לכל קטגוריה ושורה לכל מוצר. */
+/** תווים בשורת הערה (13pt מודגש, בתוך מסגרת, בטור של ~88 מ״מ) — הערכה זהירה, כולל "הערה:". */
+const NOTE_CHARS_PER_LINE = 26;
+/** המסגרת העבה והמרווחים סביב ההערה, בשורות. */
+const NOTE_FRAME_ROWS = 0.8;
+
+/** גובה ההערה בקוביית לקוח (החלטה 36): מסגרת, ושורה לכל ~26 תווים — הערה ארוכה נשברת לכמה שורות. */
+function noteRows(note: string | null): number {
+  if (!note) return 0;
+  return NOTE_FRAME_ROWS + Math.ceil((note.length + 8) / NOTE_CHARS_PER_LINE);
+}
+
+/** גובה משוער של קוביית לקוח: כותרת, הערה, פס לכל קטגוריה ושורה לכל מוצר. */
 export function customerBlockRows(customer: PickingCustomer): number {
   const categories = new Set(customer.items.map((i) => i.categoryName)).size;
-  return HEADER_ROWS + categories + customer.items.length + (customer.note ? 1 : 0);
+  return HEADER_ROWS + categories + customer.items.length + noteRows(customer.note);
 }
 
 /** חלק מקוביית לקוח בטור: כל הלקוח, או המשך שלו מהטור הקודם (`continued`). */
@@ -68,7 +79,7 @@ export function layoutColumns(customers: PickingCustomer[]): ColumnPiece[][] {
     // לקוח גבוה מטור: מתחיל במקום שנשאר אם יש בו לפחות כותרת, פס ו-3 מוצרים.
     if (COLUMN_ROWS - used < HEADER_ROWS + 4) nextColumn();
     let piece: PickingCustomerItem[] = [];
-    let pieceRows = HEADER_ROWS + (customer.note ? 1 : 0);
+    let pieceRows = HEADER_ROWS + noteRows(customer.note);
     let continued = false;
     // שורה למוצר, ועוד שורה לפס הקטגוריה כשהיא מתחלפת (או בתחילת חלק חדש).
     const itemRows = (item: PickingCustomerItem) =>

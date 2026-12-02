@@ -1,9 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { MapPin, Phone, Printer } from "lucide-react";
+import { AlertTriangle, MapPin, Phone, Printer } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AdminShell } from "@/components/admin/admin-shell";
-import { PackingSheet } from "@/components/admin/packing-sheet";
 import { PickingSheet } from "@/components/admin/picking-sheet";
 import { ReportDateNav } from "@/components/admin/report-date-nav";
 import { Section } from "@/components/app/app-shell";
@@ -54,12 +53,9 @@ function DistributionReportPage() {
 
   return (
     <AdminShell>
-      {/* בהדפסה רק הגיליון של התצוגה שנבחרה: דף הליקוט לרוחב, או המטריצה לפי לקוח. */}
-      {view === "picking" ? (
-        <PickingSheet date={date} rounds={pickingRounds} />
-      ) : (
-        <PackingSheet date={date} groups={groups} />
-      )}
+      {/* בהדפסה תמיד דף הליקוט (קוביות לקוח, לרוחב), בכל תצוגה במסך (החלטה 36). המטריצה הקודמת
+          של "לפי לקוח" (שורה ללקוח, עמודה למוצר) חתכה את רוב העמודות: 50–88 מוצרים בסבב, כ-8 בדף. */}
+      <PickingSheet date={date} rounds={pickingRounds} />
       <Section className="pt-6 pb-10 print:hidden">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="text-[19px] font-bold text-heading">דוח חלוקה</h1>
@@ -137,6 +133,10 @@ function DistributionReportPage() {
                             </a>
                           ) : null}
                         </div>
+                      ) : null}
+                      {/* הערת ההזמנה — כמו בתצוגת הליקוט ובדף הליקוט המודפס. */}
+                      {stop.view.order.note ? (
+                        <OrderNote note={stop.view.order.note} />
                       ) : null}
                     </div>
                     <ul className="flex flex-col">
@@ -228,9 +228,7 @@ function PickingRoundSection({ round }: { round: PickingRound }) {
                     {line.branchName ? <span className="font-semibold">{line.branchName} · </span> : null}
                     {line.customerName}
                   </span>
-                  {line.note ? (
-                    <span className="text-[11px] text-muted-foreground">הערה: {line.note}</span>
-                  ) : null}
+                  {line.note ? <OrderNote note={line.note} /> : null}
                 </div>
                 <span className="shrink-0 text-[13.5px] font-bold text-heading">
                   {pickingQty(line.qty, product.unit)}
@@ -241,5 +239,15 @@ function PickingRoundSection({ round }: { round: PickingRound }) {
         </article>
       ))}
     </section>
+  );
+}
+
+/** הערת ההזמנה במסך — מסגרת עבה וכתב מודגש, כמו בדף הליקוט המודפס (החלטה 36). */
+function OrderNote({ note }: { note: string }) {
+  return (
+    <div className="mt-1.5 flex items-start gap-1.5 self-start rounded-[8px] border-2 border-foreground px-2 py-1 text-[12.5px] font-bold text-foreground">
+      <AlertTriangle className="mt-px size-3.5 shrink-0" />
+      <span>הערה: {note}</span>
+    </div>
   );
 }

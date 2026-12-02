@@ -188,7 +188,6 @@
     min-height: var(--report-page-height) !important;
   }
 
-  .packing-sheet,
   .baking-sheet,
   .picking-sheet,
   .order-sheet {
@@ -196,7 +195,6 @@
     page-break-after: avoid;
   }
 
-  .packing-sheet table,
   .baking-sheet table {
     page-break-after: avoid;
   }
@@ -231,7 +229,6 @@
 
   /* גיליונות ההדפסה מוצגים כבלוק רגיל — position: fixed גורם לדפדפן
      לשכפל את התוכן בכל עמוד מודפס. */
-  .packing-sheet,
   .baking-sheet,
   .picking-sheet,
   .order-sheet {
@@ -241,11 +238,5 @@
     display: block !important;
     background: #fff !important;
     padding: 0 !important;
-  }
-
-  /* בדף הבית שני הגיליונות קיימים — מדפיסים רק את המבוקש. */
-  body.print-only-production .packing-sheet,
-  body.print-only-distribution .baking-sheet {
-    display: none !important;
   }
 }
