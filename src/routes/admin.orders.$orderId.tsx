@@ -18,6 +18,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
+import { FormField, TextArea } from "@/components/app/form-controls";
 import { ProductPlaceholder, QuantityStepper } from "@/components/app/product-card";
 import { StatusChip } from "@/components/app/status-chip";
 import { findProduct, roundLabel } from "@/data/catalog";
@@ -213,6 +214,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
   const [issuing, setIssuing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [note, setNote] = useState("");
   const [adding, setAdding] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
@@ -273,11 +275,14 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
     : order.lines;
 
   const total = currentLines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
+  // ההערה נשמרת רק אם שונתה — כדי ששמירה של מוצרים בלבד לא תיגע בה.
+  const noteChanged = editing && note.trim() !== (order.note ?? "");
 
   const startEdit = () => {
     const map: Record<string, number> = {};
     for (const l of order.lines) map[l.productId] = l.qty;
     setQuantities(map);
+    setNote(order.note ?? "");
     setAdding(false);
     setEditing(true);
   };
@@ -307,7 +312,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
 
   const save = () => {
     updateLines.mutate(
-      { orderId: order.id, lines: currentLines },
+      { orderId: order.id, lines: currentLines, ...(noteChanged ? { note: note.trim() } : {}) },
       {
         onSuccess: () => {
           setEditing(false);
@@ -399,7 +404,13 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
           </div>
         </Card>
 
-        {order.note ? (
+        {editing ? (
+          <Card className="mt-3">
+            <FormField label="הערה להזמנה">
+              <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערות אספקה…" />
+            </FormField>
+          </Card>
+        ) : order.note ? (
           <Card className="mt-3 bg-card-muted">
             <div className="text-[11.5px] font-semibold text-muted-foreground">הערה למאפייה</div>
             <div className="mt-1 text-[13px] text-foreground">{order.note}</div>
@@ -599,7 +610,8 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                 if (summary.added.length) parts.push(`${summary.added.length} פריטים חדשים`);
                 if (summary.removed.length) parts.push(`${summary.removed.length} פריטים הוסרו`);
                 if (summary.changed.length) parts.push(`${summary.changed.length} פריטים שונו בכמות`);
-                if (parts.length === 0) parts.push("לא זוהו שינויים בכמויות");
+                if (noteChanged) parts.push("ההערה עודכנה");
+                if (parts.length === 0) parts.push("לא זוהו שינויים");
                 return (
                   <span className="mt-1.5 block">
                     {parts.join(" · ")} ({summary.originalCount} פריטים → {summary.newCount} פריטים)

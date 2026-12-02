@@ -21,7 +21,7 @@ import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
 import { RecentProductsSuggestions } from "@/components/app/recent-products";
-import { BranchPicker, FormField, TextInput, WeekdayChips } from "@/components/app/form-controls";
+import { BranchPicker, FormField, TextArea, TextInput, WeekdayChips } from "@/components/app/form-controls";
 import { findProduct, ROUNDS, WEEKDAY_LABELS, type Product } from "@/data/catalog";
 import type { RoundId } from "@/data/catalog";
 import { activeBranches, useCustomer, useCustomerPriceMap } from "@/hooks/use-customers";
@@ -73,6 +73,8 @@ function NewCustomerOrderPage() {
   const [adding, setAdding] = useState(false);
   const [confirmCreate, setConfirmCreate] = useState(false);
   const [branchId, setBranchId] = useState<string | null>(null);
+  // הערת ההזמנה — מודפסת בדף הליקוט ונכנסת להערות תעודת המשלוח, כמו הערה שהלקוח כותב בסיכום.
+  const [note, setNote] = useState("");
 
   const allowedRounds = useMemo(
     () => ROUNDS.filter((r) => customer?.allowedRounds.includes(r.id)),
@@ -162,6 +164,7 @@ function NewCustomerOrderPage() {
           weekdays,
           round: activeRound,
           startDate: tomorrowIso(),
+          note: note.trim(),
           lines,
         },
         {
@@ -195,6 +198,7 @@ function NewCustomerOrderPage() {
         branchId: activeBranchId,
         date,
         round: activeRound,
+        note: note.trim(),
         createdBy: auth.userId,
         lines: orderLines,
       },
@@ -294,6 +298,11 @@ function NewCustomerOrderPage() {
               <div className="mt-3">
                 <RoundPicker rounds={allowedRounds} value={activeRound} onChange={setRound} />
               </div>
+              <div className="mt-3">
+                <FormField label="הערה להזמנה">
+                  <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערות אספקה…" />
+                </FormField>
+              </div>
               <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-[12px] text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <MapPin className="size-3.5 shrink-0" />
@@ -353,6 +362,7 @@ function NewCustomerOrderPage() {
                 {lines.length} פריטים · סה״כ {formatPrice(total)}
               </span>
               {activeBranch ? <span className="mt-1.5 block">סניף: {activeBranch.name}</span> : null}
+              {note.trim() ? <span className="mt-1.5 block">הערה: {note.trim()}</span> : null}
               <span className="mt-1.5 block">ההזמנה תופיע גם אצל הלקוח.</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
