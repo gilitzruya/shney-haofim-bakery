@@ -28,11 +28,45 @@ import { activeBranches, useCustomer, useCustomerPriceMap } from "@/hooks/use-cu
 import { useCatalog } from "@/hooks/use-catalog";
 import { skippedCopyMessage, useAdminCreateOrder, useCustomerOrders, useOrder } from "@/hooks/use-orders";
 import { useCreateRecurring } from "@/hooks/use-recurring";
+import {
+  useAdminOrderDrafts,
+  useDeleteAdminOrderDraft,
+  useSaveAdminOrderDraft,
+  type AdminDraftPayload,
+} from "@/hooks/use-admin-drafts";
 import { errorMessage } from "@/lib/error-message";
-import { tomorrowIso } from "@/lib/admin/dates";
+import { isoFromToday, tomorrowIso } from "@/lib/admin/dates";
 import { priceFor } from "@/lib/admin/pricing";
-import { clampQty, formatLongDate, formatPhone, formatPrice, orderNumberLabel } from "@/lib/format";
+import {
+  clampQty,
+  formatIsraelDayTime,
+  formatLongDate,
+  formatPhone,
+  formatPrice,
+  orderNumberLabel,
+} from "@/lib/format";
 import { recentlyOrderedProductIds } from "@/lib/recent-products";
+
+/** מצב המסך כטיוטה (החלטה 34): רק השדות של סוג ההזמנה. אותה פונקציה בשמירה ובשחזור, כדי
+ *  שההשוואה "השתנה מאז השמירה" תהיה מדויקת. */
+function draftPayload(values: {
+  isRecurring: boolean;
+  date: string;
+  round: RoundId | null;
+  branchId: string | null;
+  note: string;
+  name: string;
+  weekdays: number[];
+  quantities: Record<string, number>;
+}): AdminDraftPayload {
+  return {
+    ...(values.isRecurring ? { name: values.name, weekdays: values.weekdays } : { date: values.date }),
+    ...(values.round ? { round: values.round } : {}),
+    ...(values.branchId ? { branchId: values.branchId } : {}),
+    note: values.note,
+    quantities: values.quantities,
+  };
+}
 
 export const Route = createFileRoute("/admin/customers/$customerId/new-order")({
   // copyFrom — שכפול הזמנה קיימת של הלקוח: המוצרים, הכמויות, הסניף והסבב ממולאים ממנה.
@@ -76,6 +110,23 @@ function NewCustomerOrderPage() {
   // הערת ההזמנה — מודפסת בדף הליקוט ונכנסת להערות תעודת המשלוח, כמו הערה שהלקוח כותב בסיכום.
   const [note, setNote] = useState("");
 
+  // טיוטת ניהול (החלטה 34): נשמרת אוטומטית תוך כדי עבודה, כדי שאפשר יהיה לצאת באמצע ולחזור
+  // מכרטיס הלקוח או מדף הבית. נמחקת כשההזמנה נוצרת.
+  const kind = isRecurring ? "recurring" : "onetime";
+  const { drafts, isFetched: draftsFetched } = useAdminOrderDrafts(customerId);
+  const draft = drafts.find((d) => d.kind === kind);
+  const saveDraft = useSaveAdminOrderDraft();
+  const deleteDraft = useDeleteAdminOrderDraft();
+  // השמירה האוטומטית מתחילה רק אחרי שהוחלט מה נטען למסך (טיוטה קיימת או שכפול) — אחרת מסך
+  // ריק היה דורס טיוטה שעוד לא נטענה.
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  // התוכן של הטיוטה השמורה ב-DB (null = אין טיוטה) — שומרים רק כשמשהו באמת השתנה.
+  const savedDraftKey = useRef<string | null>(null);
+  const pendingSave = useRef<(() => void) | null>(null);
+  const creating = useRef(false);
+  const restoredRef = useRef(false);
+
   const allowedRounds = useMemo(
     () => ROUNDS.filter((r) => customer?.allowedRounds.includes(r.id)),
     [customer],
@@ -116,8 +167,14 @@ function NewCustomerOrderPage() {
   const { categories } = useCatalog();
   const copiedRef = useRef(false);
   useEffect(() => {
-    if (copiedRef.current || !source || !customer || categories.length === 0) return;
+    if (copiedRef.current || !source || !customer || categories.length === 0 || !draftsFetched) return;
     copiedRef.current = true;
+    // שכפול מתחיל הזמנה חדשה: הוא מחליף טיוטה קיימת מאותו סוג (ומזהיר על כך).
+    if (draft) {
+      savedDraftKey.current = JSON.stringify(draft.payload);
+      toast.warning("ללקוח יש טיוטה שלא הסתיימה — ההזמנה המשוכפלת תחליף אותה");
+    }
+    setDraftReady(true);
     if (source.customerId !== customer.id) return;
     const copied: Record<string, number> = {};
     const skipped: string[] = [];
@@ -130,7 +187,80 @@ function NewCustomerOrderPage() {
     if (source.branch && activeBranches(customer).some((b) => b.id === source.branch?.id)) setBranchId(source.branch.id);
     if (customer.allowedRounds.includes(source.round)) setRound(source.round);
     if (skipped.length > 0) toast.warning(skippedCopyMessage(skipped));
-  }, [source, customer, categories]);
+  }, [source, customer, categories, draftsFetched, draft]);
+
+  // שחזור הטיוטה, פעם אחת, אחרי שהלקוח, הקטלוג והטיוטות נטענו. כמו בשכפול: מוצר שנמחק או לא
+  // זמין, סניף שהושבת, סבב שכבר לא מורשה ותאריך שעבר — לא משוחזרים.
+  useEffect(() => {
+    if (restoredRef.current || copyFrom || !draftsFetched || !customer || categories.length === 0) return;
+    restoredRef.current = true;
+    setDraftReady(true);
+    if (!draft) return;
+    const p = draft.payload;
+    const restored: Record<string, number> = {};
+    let skipped = 0;
+    for (const [productId, qty] of Object.entries(p.quantities)) {
+      if (findProduct(productId)?.available) restored[productId] = qty;
+      else skipped += 1;
+    }
+    const restoredDate = p.date && p.date >= isoFromToday(0) ? p.date : date;
+    const restoredRound = p.round && customer.allowedRounds.includes(p.round) ? p.round : null;
+    const restoredBranch =
+      p.branchId && activeBranches(customer).some((b) => b.id === p.branchId) ? p.branchId : null;
+    const restoredWeekdays = (p.weekdays ?? []).filter((d) => d >= 0 && d <= 5);
+    setQuantities(restored);
+    setDate(restoredDate);
+    setRound(restoredRound);
+    setBranchId(restoredBranch);
+    setNote(p.note ?? "");
+    setRecName(p.name ?? "");
+    setWeekdays(restoredWeekdays);
+    savedDraftKey.current = JSON.stringify(
+      draftPayload({
+        isRecurring,
+        date: restoredDate,
+        round: restoredRound,
+        branchId: restoredBranch,
+        note: p.note ?? "",
+        name: p.name ?? "",
+        weekdays: restoredWeekdays,
+        quantities: restored,
+      }),
+    );
+    setDraftSavedAt(draft.updatedAt);
+    toast.success(`הטיוטה מ-${formatIsraelDayTime(draft.updatedAt)} שוחזרה`);
+    if (skipped > 0) toast.warning(`${skipped} מוצרים מהטיוטה כבר לא זמינים, ולא שוחזרו`);
+  }, [copyFrom, draftsFetched, customer, categories, draft, date, isRecurring]);
+
+  // שמירה אוטומטית כחצי שנייה אחרי השינוי האחרון. מסך שהתרוקן מוחק את הטיוטה. ביציאה מהמסך
+  // שומרים מיד את מה שעוד לא נשמר.
+  const payload = draftPayload({ isRecurring, date, round, branchId, note, name: recName, weekdays, quantities });
+  const payloadKey = JSON.stringify(payload);
+  const draftEmpty =
+    Object.keys(quantities).length === 0 && !note.trim() && !(isRecurring && (recName.trim() || weekdays.length));
+  useEffect(() => {
+    if (!draftReady) return;
+    const run = () => {
+      pendingSave.current = null;
+      if (creating.current) return;
+      if (draftEmpty) {
+        if (savedDraftKey.current === null) return;
+        savedDraftKey.current = null;
+        setDraftSavedAt(null);
+        deleteDraft.mutate({ customerId, kind });
+        return;
+      }
+      if (payloadKey === savedDraftKey.current) return;
+      savedDraftKey.current = payloadKey;
+      saveDraft.mutate({ customerId, kind, payload }, { onSuccess: () => setDraftSavedAt(new Date().toISOString()) });
+    };
+    pendingSave.current = run;
+    const timer = setTimeout(run, 500);
+    return () => clearTimeout(timer);
+    // payloadKey מייצג את payload, והמוטציות של TanStack Query יציבות.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftReady, payloadKey, draftEmpty, customerId, kind]);
+  useEffect(() => () => pendingSave.current?.(), []);
 
   // "מוצרים שהלקוח הזמין לאחרונה" (החלטה 27, כמו בסיכום של הלקוח) — רק מוצרים זמינים שלא בהזמנה,
   // במחיר הלקוח. ההזמנה החדשה עוד לא שמורה, כך שאין הזמנה נוכחית להחריג.
@@ -155,6 +285,15 @@ function NewCustomerOrderPage() {
 
   const create = () => {
     if (!activeRound || !auth || (askBranch && !activeBranchId)) return;
+    // בזמן היצירה אין שמירות טיוטה, ואחרי שהצליחה — הטיוטה נמחקת.
+    creating.current = true;
+    const created = () => {
+      savedDraftKey.current = null;
+      deleteDraft.mutate({ customerId, kind });
+    };
+    const failed = () => {
+      creating.current = false;
+    };
     if (isRecurring) {
       createRecurring.mutate(
         {
@@ -169,11 +308,15 @@ function NewCustomerOrderPage() {
         },
         {
           onSuccess: () => {
+            created();
             setConfirmCreate(false);
             toast.success("ההזמנה הקבועה נוצרה עבור הלקוח");
             void navigate({ to: "/admin/customers/$customerId", params: { customerId } });
           },
-          onError: (err) => toast.error(errorMessage(err, "יצירת ההזמנה הקבועה נכשלה")),
+          onError: (err) => {
+            failed();
+            toast.error(errorMessage(err, "יצירת ההזמנה הקבועה נכשלה"));
+          },
         },
       );
       return;
@@ -204,11 +347,15 @@ function NewCustomerOrderPage() {
       },
       {
         onSuccess: (orderId) => {
+          created();
           setConfirmCreate(false);
           toast.success("ההזמנה נוצרה. הלקוח יראה אותה אצלו");
           void navigate({ to: "/admin/orders/$orderId", params: { orderId } });
         },
-        onError: (err) => toast.error(errorMessage(err, "יצירת ההזמנה נכשלה")),
+        onError: (err) => {
+          failed();
+          toast.error(errorMessage(err, "יצירת ההזמנה נכשלה"));
+        },
       },
     );
   };
@@ -239,6 +386,12 @@ function NewCustomerOrderPage() {
           <Sparkles className="size-3.5" />
           {isRecurring ? "הזמנה קבועה בשם הלקוח" : "הזמנה חד-פעמית בשם הלקוח"}
         </div>
+        {draftSavedAt ? (
+          <div className="mb-2.5 text-[12px] text-muted-foreground">
+            טיוטה — נשמרת אוטומטית (נשמרה {formatIsraelDayTime(draftSavedAt)}). אפשר לצאת ולחזור אליה
+            מכרטיס הלקוח.
+          </div>
+        ) : null}
         {source && source.customerId === customer.id ? (
           <div className="mb-2.5 text-[12px] text-muted-foreground">
             שכפול של {orderNumberLabel(source.number)}

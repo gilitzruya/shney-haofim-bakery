@@ -66,6 +66,17 @@ export function orderNumberLabel(number: number | null): string {
   return number === null ? "" : `הזמנה ${number}`;
 }
 
+/** "2.12 · 14:32" — יום, חודש ושעה בפורמט ישראל, מתוך חותמת זמן ISO (למשל מתי נשמרה טיוטה). */
+export function formatIsraelDayTime(isoTimestamp: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem",
+    day: "numeric",
+    month: "numeric",
+  }).formatToParts(new Date(isoTimestamp));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? "");
+  return `${part("day")}.${part("month")} · ${formatIsraelTime(isoTimestamp)}`;
+}
+
 /** "14:32" — שעה בפורמט ישראל, מתוך חותמת זמן ISO (למשל `orders.created_at`). */
 export function formatIsraelTime(isoTimestamp: string): string {
   return new Intl.DateTimeFormat("en-GB", {

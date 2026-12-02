@@ -25,6 +25,7 @@ import { Chip } from "@/components/app/status-chip";
 import { orderDate, useAdminStalledDrafts, useRecentAdminOrders, type AdminOrderView } from "@/hooks/use-orders";
 import { useAdminOrdersForDateWithRecurring, useMaterializeRecurringOccurrence } from "@/hooks/use-recurring";
 import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
+import { useAdminOrderDrafts } from "@/hooks/use-admin-drafts";
 import { classifyForIssuing } from "@/lib/admin/accounting";
 import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
 import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
@@ -34,6 +35,7 @@ import { buildDepartmentReports, buildPickingReport } from "@/lib/admin/reports"
 import { serverNowMs } from "@/lib/cutoff";
 import {
   formatDate,
+  formatIsraelDayTime,
   formatIsraelTime,
   formatPrice,
   formatShortDateNumeric,
@@ -71,7 +73,10 @@ function AdminHomePage() {
   const { views: dayViews, isLoading: loadingDay } = useAdminOrdersForDateWithRecurring(date);
   const { views: recentViews, isLoading: loadingRecent } = useRecentAdminOrders();
   const { views: stalledDrafts, isLoading: loadingDrafts } = useAdminStalledDrafts();
-  const hydrated = !loadingRules && !loadingExceptions && !loadingDay && !loadingRecent && !loadingDrafts;
+  // הזמנות שבעל המאפייה התחיל בשם לקוח ולא סיים (החלטה 34).
+  const { drafts: adminDrafts, isLoading: loadingAdminDrafts } = useAdminOrderDrafts();
+  const hydrated =
+    !loadingRules && !loadingExceptions && !loadingDay && !loadingRecent && !loadingDrafts && !loadingAdminDrafts;
   const materialize = useMaterializeRecurringOccurrence();
 
   const [issuingDocs, setIssuingDocs] = useState(false);
@@ -255,15 +260,36 @@ function AdminHomePage() {
         </div>
 
 
-        {hydrated && stalledDrafts.length > 0 ? (
+        {hydrated && (stalledDrafts.length > 0 || adminDrafts.length > 0) ? (
           <div className="mt-3 rounded-[22px] border border-border bg-card p-4">
             <h2 className="text-[16px] font-bold text-primary">דורש טיפול</h2>
             <div className="mt-2">
-              <AttentionRow
-                icon={<AlertTriangle className="size-[18px] text-destructive" />}
-                text={`${stalledDrafts.length} טיוטות עדיין לא אושרו`}
-                count={stalledDrafts.length}
-              />
+              {stalledDrafts.length > 0 ? (
+                <AttentionRow
+                  icon={<AlertTriangle className="size-[18px] text-destructive" />}
+                  text={`${stalledDrafts.length} טיוטות עדיין לא אושרו`}
+                  count={stalledDrafts.length}
+                />
+              ) : null}
+              {adminDrafts.map((d) => (
+                <Link
+                  key={`${d.customerId}-${d.kind}`}
+                  to="/admin/customers/$customerId/new-order"
+                  params={{ customerId: d.customerId }}
+                  search={{ type: d.kind }}
+                  className="flex items-center gap-2 border-b border-dashed border-border py-2.5 no-underline last:border-b-0"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold text-foreground">
+                      {d.kind === "recurring" ? "הזמנה קבועה שלא הסתיימה" : "הזמנה שלא הסתיימה"} — {d.customerName}
+                    </span>
+                    <span className="block text-[11.5px] text-muted-foreground">
+                      טיוטה שלכם · נשמרה {formatIsraelDayTime(d.updatedAt)}
+                    </span>
+                  </span>
+                  <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              ))}
             </div>
           </div>
         ) : null}

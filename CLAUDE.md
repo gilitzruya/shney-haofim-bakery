@@ -41,7 +41,7 @@ src/routes/          # מסלולים (file-based, TanStack Router). routeTree.g
 src/components/app/  # רכיבי UI משותפים לצד הלקוח (Button, Card, Modal, ProductCard…)
 src/components/admin/# רכיבי UI לצד הניהול
 src/components/ui/   # shadcn/ui גולמי — לרוב עדיף להשתמש ברכיבי app/admin שמעליו
-src/hooks/           # גישה לנתונים (Supabase + TanStack Query): use-catalog/orders/recurring/customers/cutoff/documents, use-orders-realtime
+src/hooks/           # גישה לנתונים (Supabase + TanStack Query): use-catalog/orders/recurring/customers/cutoff/documents/admin-drafts, use-orders-realtime
 src/lib/             # api/ = לקוח Supabase, supabase/database.types.ts = טיפוסי DB מיוצרים, auth/, ולוגיקה טהורה (format, cutoff…)
 src/store/           # recurring-draft.tsx בלבד: state in-memory של wizard הזמנה קבועה. אין store גלובלי לנתוני עסק.
 src/data/catalog.ts  # טיפוסים וקבועים (ROUNDS…) + אינדקס runtime של הקטלוג שמוזן מ-useCatalog. אין בו נתונים.

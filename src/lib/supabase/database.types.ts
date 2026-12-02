@@ -14,6 +14,41 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_order_drafts: {
+        Row: {
+          customer_id: string
+          id: string
+          kind: string
+          payload: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          customer_id: string
+          id?: string
+          kind: string
+          payload?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          customer_id?: string
+          id?: string
+          kind?: string
+          payload?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_order_drafts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_users: {
         Row: {
           customer_id: string | null

@@ -42,8 +42,9 @@ import {
   useUpdateCustomer,
 } from "@/hooks/use-customers";
 import { useCancelRecurring, useCustomerRecurring } from "@/hooks/use-recurring";
+import { useAdminOrderDrafts, useDeleteAdminOrderDraft } from "@/hooks/use-admin-drafts";
 import { errorMessage } from "@/lib/error-message";
-import { linesCount } from "@/lib/format";
+import { formatIsraelDayTime, linesCount } from "@/lib/format";
 import { toE164 } from "@/lib/phone";
 
 export const Route = createFileRoute("/admin/customers/$customerId/")({
@@ -93,6 +94,8 @@ function CustomerDetailPage() {
   const deactivateBranch = useDeactivateBranch();
   const { recurring } = useCustomerRecurring(customerId);
   const cancelRecurring = useCancelRecurring();
+  const { drafts } = useAdminOrderDrafts(customerId);
+  const deleteDraft = useDeleteAdminOrderDraft();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
@@ -292,6 +295,43 @@ function CustomerDetailPage() {
               {customer.blocked ? (
                 <div className="rounded-[14px] border border-border bg-card-muted px-4 py-3 text-[12.5px] text-muted-foreground">
                   הלקוח חסום — לא ניתן ליצור עבורו הזמנות חדשות.
+                </div>
+              ) : null}
+
+              {/* הזמנה שהתחלתם ולא סיימתם (החלטה 34) — נשמרה אוטומטית, ממשיכים מאותו מקום. */}
+              {drafts.length && !customer.blocked ? (
+                <div className="divide-y divide-border overflow-hidden rounded-[14px] border border-primary bg-primary-soft">
+                  {drafts.map((d) => (
+                    <div key={d.kind} className="flex items-center gap-3 px-4 py-3">
+                      <Link
+                        to="/admin/customers/$customerId/new-order"
+                        params={{ customerId: customer.id }}
+                        search={{ type: d.kind }}
+                        className="min-w-0 flex-1 text-start no-underline"
+                      >
+                        <div className="text-[13px] font-bold text-heading">
+                          {d.kind === "recurring" ? "הזמנה קבועה שלא הסתיימה" : "הזמנה שלא הסתיימה"} — להמשך
+                        </div>
+                        <div className="text-[11.5px] text-muted-foreground">
+                          טיוטה · {Object.keys(d.payload.quantities).length} פריטים · נשמרה{" "}
+                          {formatIsraelDayTime(d.updatedAt)}
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label="מחיקת הטיוטה"
+                        onClick={() =>
+                          deleteDraft.mutate(
+                            { customerId: customer.id, kind: d.kind },
+                            { onSuccess: () => toast.success("הטיוטה נמחקה") },
+                          )
+                        }
+                        className="text-muted-foreground"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               ) : null}
 
