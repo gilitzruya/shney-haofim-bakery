@@ -1,15 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { AdminOrderList } from "@/components/admin/order-list";
+import { AdminOrderDetailsList, AdminOrderList } from "@/components/admin/order-list";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { IssueDeliveryNotesDialog } from "@/components/admin/issue-delivery-notes-dialog";
 import { PrintDeliveryNotesDialog } from "@/components/admin/print-delivery-notes-dialog";
 import { Button } from "@/components/app/button";
 import { Section } from "@/components/app/app-shell";
 import { EmptyState } from "@/components/app/card";
+import { FilterChips } from "@/components/app/tabs";
 import { ROUNDS, roundLabel } from "@/data/catalog";
 import { useAdminOrdersForDateWithRecurring, useMaterializeRecurringOccurrence } from "@/hooks/use-recurring";
 import { useDocuments, useIssueDocuments, usePrintDocuments } from "@/hooks/use-documents";
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/admin/orders/")({
   // התאריך שבו מדפדפים נשמר בכתובת (?date=), כדי שחזרה מפירוט הזמנה תחזיר לאותו יום ולא ל"מחר".
   // בלי date — מחר.
   validateSearch: (search: Record<string, unknown>): { date?: string } =>
-    typeof search["date"] === "string" && /^d{4}-d{2}-d{2}$/.test(search["date"]) ? { date: search["date"] } : {},
+    typeof search["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["date"]) ? { date: search["date"] } : {},
   head: () => ({
     meta: [
       { title: "הזמנות מחר — ניהול המאפייה" },
@@ -37,6 +38,23 @@ export const Route = createFileRoute("/admin/orders/")({
   }),
   component: AdminOrdersPage,
 });
+
+/** תצוגת הרשימה (החלטה 35): שורה לכל הזמנה, או פירוט מלא של כל ההזמנות אחת אחרי השנייה. */
+type ListMode = "list" | "full";
+const LIST_MODE_CHIPS: Array<{ id: ListMode; label: string }> = [
+  { id: "list", label: "רשימה" },
+  { id: "full", label: "פירוט מלא" },
+];
+// הבחירה נזכרת במכשיר — העדפת תצוגה, לא נתון עסקי. גם חזרה מהזמנה פותחת באותה תצוגה.
+const LIST_MODE_KEY = "admin-orders-list-mode";
+
+function readListMode(): ListMode {
+  try {
+    return localStorage.getItem(LIST_MODE_KEY) === "full" ? "full" : "list";
+  } catch {
+    return "list";
+  }
+}
 
 function AdminOrdersPage() {
   const { documents } = useDocuments();
@@ -52,6 +70,17 @@ function AdminOrdersPage() {
   const setDate = (next: string) =>
     void navigate({ to: "/admin/orders", search: next === tomorrowIso() ? {} : { date: next }, replace: true });
   const [query, setQuery] = useState("");
+  const [listMode, setListModeState] = useState<ListMode>("list");
+  // נקרא אחרי הטעינה (ולא כערך התחלתי), כדי שהרינדור בשרת ובדפדפן יהיה זהה.
+  useEffect(() => setListModeState(readListMode()), []);
+  const setListMode = (mode: ListMode) => {
+    setListModeState(mode);
+    try {
+      localStorage.setItem(LIST_MODE_KEY, mode);
+    } catch {
+      // בלי אחסון בדפדפן (חלון פרטי חסום) — הבחירה פשוט לא נזכרת.
+    }
+  };
 
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
   const hydrated = !isLoading;
@@ -177,6 +206,10 @@ function AdminOrdersPage() {
           ) : null}
         </label>
 
+        <div className="mt-3">
+          <FilterChips chips={LIST_MODE_CHIPS} value={listMode} onChange={setListMode} />
+        </div>
+
         <div className="mt-3 flex flex-col gap-4">
           {!hydrated ? null : groups.length === 0 ? (
             <EmptyState
@@ -192,7 +225,11 @@ function AdminOrdersPage() {
                     {group.views.length} הזמנות
                   </span>
                 </div>
-                <AdminOrderList views={group.views} documentFor={latestDocFor} />
+                {listMode === "full" ? (
+                  <AdminOrderDetailsList views={group.views} documentFor={latestDocFor} />
+                ) : (
+                  <AdminOrderList views={group.views} documentFor={latestDocFor} />
+                )}
               </section>
             ))
           )}
