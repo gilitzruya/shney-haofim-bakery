@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 
 import { Card } from "@/components/app/card";
+import { CustomerOrderCard } from "@/components/admin/customer-order-card";
 import { DocumentStatusChip } from "@/components/admin/document-status-chip";
 import type { AdminDocument } from "@/lib/admin/accounting";
 import { Chip, StatusChip } from "@/components/app/status-chip";
-import { roundLabel } from "@/data/catalog";
+import { findProduct, roundLabel } from "@/data/catalog";
 import { orderDate, type AdminOrderView } from "@/hooks/use-orders";
-import { formatDate, formatPrice, formatQty, orderNumberLabel } from "@/lib/format";
+import { formatDate, formatPrice, orderNumberLabel } from "@/lib/format";
 
 /** רשימת הזמנות: כרטיסים במובייל, טבלה בדסקטופ. */
 export function AdminOrderList({
@@ -39,7 +40,8 @@ export function AdminOrderList({
 }
 
 /** פירוט מלא (החלטה 35): כל הזמנה עם המוצרים, הכמויות וההערה שלה, אחת אחרי השנייה — בלי
- *  להיכנס לכל הזמנה בנפרד. לעריכה/ביטול נכנסים להזמנה מהקישור שבתחתית הכרטיס. */
+ *  להיכנס לכל הזמנה בנפרד. אותו כרטיס כמו בדוח החלוקה "לפי לקוח", עם תמונה וקוד לכל מוצר
+ *  (החלטה 37), ובנוסף סטטוס, מחירים ותעודה. */
 export function AdminOrderDetailsList({
   views,
   documentFor,
@@ -50,73 +52,25 @@ export function AdminOrderDetailsList({
   return (
     <div className="flex flex-col gap-3">
       {views.map((v) => (
-        <OrderDetailsCard key={v.order.id} view={v} document={documentFor?.(v.order.id)} />
+        <CustomerOrderCard
+          key={v.order.id}
+          view={v}
+          orderDetails
+          document={documentFor?.(v.order.id)}
+          lines={v.order.lines
+            .filter((l) => l.qty > 0)
+            .map((l) => ({
+              productId: l.productId,
+              productName: l.productName,
+              sku: l.sku,
+              unit: l.unit,
+              imageUrl: findProduct(l.productId)?.imageUrl,
+              qty: l.qty,
+              unitPrice: l.unitPrice,
+            }))}
+        />
       ))}
     </div>
-  );
-}
-
-function OrderDetailsCard({ view, document }: { view: AdminOrderView; document?: AdminDocument | undefined }) {
-  const { order } = view;
-  return (
-    <Card>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <div className="truncate text-[14.5px] font-bold text-heading">{view.customerName}</div>
-            {order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
-            {order.branch ? <span>סניף {order.branch.name}</span> : null}
-            <span>{roundLabel(order.round)}</span>
-            {order.number !== null ? <span className="tabular-nums">{orderNumberLabel(order.number)}</span> : null}
-          </div>
-        </div>
-        <StatusChip status={order.status} />
-      </div>
-
-      {order.note ? (
-        <div className="mt-2.5 rounded-[10px] bg-card-muted px-3 py-2">
-          <div className="text-[11px] font-semibold text-muted-foreground">הערה למאפייה</div>
-          <div className="mt-0.5 text-[13px] text-foreground">{order.note}</div>
-        </div>
-      ) : null}
-
-      <div className="mt-2.5 divide-y divide-border border-t border-border">
-        {order.lines.map((line) => (
-          <div key={line.productId} className="flex items-baseline gap-3 py-1.5 text-[13px]">
-            <span className="min-w-0 flex-1 text-foreground">{line.productName}</span>
-            <span className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums">
-              {formatQty(line.qty, line.unit)} × {formatPrice(line.unitPrice)}
-            </span>
-            <span className="w-[76px] shrink-0 text-end font-semibold text-foreground tabular-nums">
-              {formatPrice(line.unitPrice * line.qty)}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
-        <Link
-          to="/admin/orders/$orderId"
-          params={{ orderId: order.id }}
-          className="flex items-center gap-0.5 text-[12px] font-semibold text-primary no-underline"
-        >
-          פתיחת ההזמנה
-          <ChevronLeft className="size-3.5" />
-        </Link>
-        <div className="text-end">
-          <span className="text-[11px] text-muted-foreground">סה״כ (לפני מע״מ) </span>
-          <span className="text-[15px] font-bold text-heading">{formatPrice(view.total)}</span>
-        </div>
-      </div>
-
-      {document ? (
-        <div className="mt-2">
-          <DocumentStatusChip document={document} />
-        </div>
-      ) : null}
-    </Card>
   );
 }
 

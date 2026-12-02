@@ -168,6 +168,7 @@ export interface PickingProduct {
   productName: string;
   sku: string | null;
   unit: Unit;
+  imageUrl: string | undefined;
   categoryName: string;
   department: DepartmentId;
   total: number;
@@ -272,6 +273,7 @@ export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
           productName: line.productName,
           sku: line.sku,
           unit: line.unit,
+          imageUrl: catalogProduct?.imageUrl,
           categoryName: catalogOrder.get(line.productId)?.categoryName ?? "אחר",
           department: catalogProduct?.department ?? "none",
           total: 0,
