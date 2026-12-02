@@ -1,14 +1,15 @@
 import { catalogCategories, departmentLabel, type RoundId } from "@/data/catalog";
 import { ReportPage, RoundBadge } from "@/components/admin/report-print";
 import {
+  columnPages,
   groupSimilarCustomers,
-  keepBlockWhole,
+  layoutColumns,
   paginateCustomers,
+  type ColumnPiece,
 } from "@/lib/admin/customer-groups";
 import {
   pickingByCustomer,
   pickingQty,
-  type PickingCustomer,
   type PickingCustomerItem,
   type PickingRound,
 } from "@/lib/admin/reports";
@@ -27,7 +28,8 @@ interface PickingPage {
   round: RoundId;
   /** מה בדף: הקטגוריות הבולטות של קבוצת הלקוחות, או "עוגות ומאפים". */
   title: string;
-  customers: PickingCustomer[];
+  /** עד 3 טורים, כל אחד רשימת קוביות לקוח (או המשך של לקוח מהטור הקודם). */
+  columns: ColumnPiece[][];
   /** מספר הדף בתוך הסבב, ומתוך כמה. */
   index: number;
   count: number;
@@ -59,11 +61,19 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
         customers,
       })),
     ];
-    return parts.map((part, i) => ({
-      ...part,
+    // דף מודפס לכל 3 טורים — בדרך כלל דף אחד לקבוצה.
+    const printed = parts.flatMap((part) =>
+      columnPages(layoutColumns(part.customers)).map((columns, i) => ({
+        key: `${part.key}-${i}`,
+        title: part.title,
+        columns,
+      })),
+    );
+    return printed.map((page, i) => ({
+      ...page,
       round: round.round,
       index: i + 1,
-      count: parts.length,
+      count: printed.length,
     }));
   });
 
@@ -74,7 +84,9 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
       style={{ backgroundColor: "#fff" }}
     >
       {pages.map((page) => {
-        const linesCount = page.customers.reduce((sum, c) => sum + c.items.length, 0);
+        const pieces = page.columns.flat();
+        const customersCount = new Set(pieces.map((piece) => piece.customer.key)).size;
+        const linesCount = pieces.reduce((sum, piece) => sum + piece.items.length, 0);
         return (
           <ReportPage key={page.key}>
             <div className="mb-2 flex items-center justify-between gap-3 border-b-2 border-black pb-1">
@@ -89,7 +101,7 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
               </div>
               <div className="flex items-center gap-3.5 text-[11pt] whitespace-nowrap">
                 <span>
-                  {page.customers.length} לקוחות · {linesCount} שורות
+                  {customersCount} לקוחות · {linesCount} שורות
                 </span>
                 <span className="font-bold">
                   דף {page.index} מתוך {page.count}
@@ -100,7 +112,7 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
               </div>
             </div>
 
-            <CustomerBlocks customers={page.customers} />
+            <CustomerColumns columns={page.columns} />
           </ReportPage>
         );
       })}
@@ -109,84 +121,97 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
 }
 
 /**
- * קוביות הלקוחות של דף: קובייה לכל לקוח (לפי קוד) — בראשה הלקוח והערת ההזמנה, ומתחתיה כל
- * קטגוריה שהזמין ממנה עם המוצרים והכמויות שלו. כך כל ארגז מרוכז במקום אחד.
+ * קוביות הלקוחות של דף, בטורים שכבר סודרו (layoutColumns — לא טורי CSS, שהדפדפן מאזן). קובייה
+ * לכל לקוח (לפי קוד): בראשה הלקוח והערת ההזמנה, ומתחתיה כל קטגוריה שהזמין ממנה עם המוצרים
+ * והכמויות שלו. לקוח שממשיך מהטור הקודם — שוב הכותרת, עם "המשך".
  */
-function CustomerBlocks({ customers }: { customers: PickingCustomer[] }) {
+function CustomerColumns({ columns }: { columns: ColumnPiece[][] }) {
   const cell = "overflow-hidden px-1 text-[14pt] leading-[1.25] text-ellipsis whitespace-nowrap";
   return (
-    <div className="columns-3 gap-4" style={{ columnRule: "1px solid #ccc" }}>
-      {customers.map((customer) => {
-        // לפי שם הקטגוריה ולא לפי רצף: אותה קטגוריה יכולה להגיע משתי מחלקות (למשל בגט).
-        const categories = new Map<string, PickingCustomerItem[]>();
-        for (const item of customer.items) {
-          categories.set(item.categoryName, [...(categories.get(item.categoryName) ?? []), item]);
-        }
-        return (
-          // רווח גדול ומסגרת עבה בין לקוח ללקוח, וכותרת לקוח גדולה ומודגשת — כדי שיהיה ברור איפה
-          // נגמרת הזמנה אחת ומתחילה הבאה (הפסים הכהים בתוך הקובייה הם קטגוריות, לא לקוחות).
-          // קובייה גבוהה מטור נמשכת לטור הבא (keepBlockWhole); המסגרת נסגרת ונפתחת בכל טור.
-          <div
-            key={customer.key}
-            className={`mb-10 border-2 border-black ${keepBlockWhole(customer) ? "break-inside-avoid" : ""}`}
-            style={{ boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }}
-          >
-            <div
-              className="flex break-after-avoid items-baseline justify-between gap-1 border-b-2 border-black px-1.5 py-0.5 text-[16pt] leading-[1.25] font-extrabold"
-              style={{ backgroundColor: "#d6d6d6" }}
-            >
-              <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                <span className="me-2 text-[13pt] font-bold">{customer.customerCode ?? ""}</span>
-                {customer.branchName ? `${customer.branchName} · ` : ""}
-                {shortName(customer.customerName)}
-              </span>
-              <span className="text-[10pt] font-normal whitespace-nowrap">
-                {customer.items.length} מוצרים
-              </span>
-            </div>
-            {customer.note ? (
-              <div className="px-1 text-[12pt] leading-[1.2]" style={{ color: "#7a5200" }}>
-                הערה: {customer.note}
-              </div>
-            ) : null}
-            {[...categories].map(([name, items]) => (
-              <div key={name}>
+    <div className="grid grid-cols-3 items-start gap-4">
+      {columns.map((column, c) => (
+        <div
+          key={c}
+          className="min-w-0 self-stretch"
+          style={
+            c > 0 ? { borderInlineStart: "1px solid #ccc", paddingInlineStart: "8px" } : undefined
+          }
+        >
+          {column.map(({ customer, items, continued }) => {
+            const categories = new Map<string, PickingCustomerItem[]>();
+            for (const item of items) {
+              categories.set(item.categoryName, [
+                ...(categories.get(item.categoryName) ?? []),
+                item,
+              ]);
+            }
+            return (
+              // רווח גדול ומסגרת עבה בין לקוח ללקוח, וכותרת לקוח גדולה ומודגשת — כדי שיהיה ברור
+              // איפה נגמרת הזמנה אחת ומתחילה הבאה (הפסים הכהים בתוך הקובייה הם קטגוריות).
+              <div
+                key={`${customer.key}-${continued ? "more" : "start"}`}
+                className="mb-10 break-inside-avoid border-2 border-black last:mb-0"
+              >
                 <div
-                  className="break-after-avoid px-1.5 text-[12pt] leading-[1.3] font-bold text-white"
-                  style={{ backgroundColor: "#444" }}
+                  className="flex items-baseline justify-between gap-1 border-b-2 border-black px-1.5 py-0.5 text-[16pt] leading-[1.25] font-extrabold"
+                  style={{ backgroundColor: "#d6d6d6" }}
                 >
-                  {name}
+                  <span className="overflow-hidden text-ellipsis whitespace-nowrap">
+                    <span className="me-2 text-[13pt] font-bold">
+                      {customer.customerCode ?? ""}
+                    </span>
+                    {customer.branchName ? `${customer.branchName} · ` : ""}
+                    {shortName(customer.customerName)}
+                  </span>
+                  <span className="text-[10pt] font-normal whitespace-nowrap">
+                    {continued ? "המשך" : `${customer.items.length} מוצרים`}
+                  </span>
                 </div>
-                <table className="w-full table-fixed border-collapse">
-                  <tbody>
-                    {items.map((item) => (
-                      <tr
-                        key={item.productId}
-                        className="break-inside-avoid border-t border-[#e2e2e2] first:border-t-0"
-                      >
-                        <td className={`${cell} w-[20px] pe-0`}>
-                          <CheckBox />
-                        </td>
-                        <td className={cell}>
-                          {item.productName}
-                          {item.sku ? (
-                            <span className="ms-1 text-[11pt]" style={{ color: "#555" }}>
-                              ({item.sku})
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className={`${cell} w-[78px] text-center font-bold`}>
-                          {pickingQty(item.qty, item.unit)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {customer.note && !continued ? (
+                  <div className="px-1 text-[12pt] leading-[1.2]" style={{ color: "#7a5200" }}>
+                    הערה: {customer.note}
+                  </div>
+                ) : null}
+                {[...categories].map(([name, categoryItems]) => (
+                  <div key={name}>
+                    <div
+                      className="px-1.5 text-[12pt] leading-[1.3] font-bold text-white"
+                      style={{ backgroundColor: "#444" }}
+                    >
+                      {name}
+                    </div>
+                    <table className="w-full table-fixed border-collapse">
+                      <tbody>
+                        {categoryItems.map((item) => (
+                          <tr
+                            key={item.productId}
+                            className="border-t border-[#e2e2e2] first:border-t-0"
+                          >
+                            <td className={`${cell} w-[20px] pe-0`}>
+                              <CheckBox />
+                            </td>
+                            <td className={cell}>
+                              {item.productName}
+                              {item.sku ? (
+                                <span className="ms-1 text-[11pt]" style={{ color: "#555" }}>
+                                  ({item.sku})
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className={`${cell} w-[78px] text-center font-bold`}>
+                              {pickingQty(item.qty, item.unit)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        );
-      })}
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

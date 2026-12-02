@@ -1,4 +1,4 @@
-import type { PickingCustomer } from "@/lib/admin/reports";
+import type { PickingCustomer, PickingCustomerItem } from "@/lib/admin/reports";
 
 /**
  * קיבוץ לקוחות דומים לדפי ליקוט (PRD §4.11, החלטה 32): כל קבוצה מודפסת בדף משלה, כמו הדפים
@@ -6,57 +6,88 @@ import type { PickingCustomer } from "@/lib/admin/reports";
  *  1. "סוגי לקוחות": פרופיל לכל לקוח = כמה מוצרים הזמין מכל קטגוריה; דמיון = cosine בין
  *     הפרופילים; איחוד הקבוצות הדומות ביותר כל עוד הדמיון מעל הסף.
  *  2. סוג שלא נכנס בדף אחד מתחלק למספר הדפים המינימלי, לתתי-קבוצות דומות. "נכנס בדף" = נכנס
- *     ב-3 טורים כשהדפדפן ממלא טור אחרי טור בסדר הלקוחות ולא שובר קובייה (columnsNeeded).
+ *     ב-3 טורים כמו ש-layoutColumns מסדר אותם.
  *  3. דף קטן (פחות מחצי דף) מצטרף לדף הדומה ביותר שיש בו מקום — בלי דפים ריקים.
  * דטרמיניסטי: אותן הזמנות → אותה חלוקה. שוויון נשבר לפי סדר הלקוחות שהתקבל (לפי קוד).
  */
 
-/** גובה משוער של קוביית לקוח, ביחידות של שורת מוצר בדף (14pt). */
-export function customerBlockRows(customer: PickingCustomer): number {
-  const categories = new Set(customer.items.map((i) => i.categoryName)).size;
-  // כותרת הלקוח (16pt) + רווח עד הלקוח הבא ≈ 3.5 שורות; פס קטגוריה ≈ שורה; הערה ≈ שורה.
-  return 3.5 + categories + customer.items.length + (customer.note ? 1 : 0);
-}
-
-/** גובה טור בדף ליקוט לרוחב, אחרי כותרת הדף ותיבת ההערות, בשורות — עם מרווח ביטחון. */
-const COLUMN_ROWS = 24;
+/** גובה כותרת לקוח (16pt) + הרווח עד הלקוח הבא, ביחידות של שורת מוצר בדף (14pt). */
+const HEADER_ROWS = 3.5;
+/** גובה טור בדף ליקוט לרוחב (שוליים 10 מ״מ), אחרי כותרת הדף ותיבת ההערות, בשורות. נמדד ~24.3,
+ *  והרווח שאחרי הלקוח האחרון בטור לא מודפס (last:mb-0) — 25 משאיר מרווח ביטחון של כשורה וחצי. */
+const COLUMN_ROWS = 25;
 const COLUMNS = 3;
 const MIN_SIMILARITY = 0.4;
 const SMALL_SHARE = 0.5;
 
-/**
- * קוביית לקוח שנכנסת בטור נשמרת שלמה (`break-inside-avoid`). קובייה גבוהה מטור (מלון עם 20+
- * מוצרים) נמשכת לטור הבא — אחרת הדפדפן משאיר אותה שלמה לכל גובה הדף ודוחף את ההערות לדף נוסף.
- */
-export function keepBlockWhole(customer: PickingCustomer): boolean {
-  return customerBlockRows(customer) <= COLUMN_ROWS;
+/** מוצרי הלקוח מקובצים לפי שם הקטגוריה (אותה קטגוריה יכולה להגיע משתי מחלקות, למשל בגט). */
+function itemsByCategory(customer: PickingCustomer): PickingCustomerItem[] {
+  const categories = new Map<string, PickingCustomerItem[]>();
+  for (const item of customer.items) {
+    categories.set(item.categoryName, [...(categories.get(item.categoryName) ?? []), item]);
+  }
+  return [...categories.values()].flat();
+}
+
+/** גובה משוער של קוביית לקוח: כותרת, הערה ≈ שורה, פס לכל קטגוריה ושורה לכל מוצר. */
+export function customerBlockRows(customer: PickingCustomer): number {
+  const categories = new Set(customer.items.map((i) => i.categoryName)).size;
+  return HEADER_ROWS + categories + customer.items.length + (customer.note ? 1 : 0);
+}
+
+/** חלק מקוביית לקוח בטור: כל הלקוח, או המשך שלו מהטור הקודם (`continued`). */
+export interface ColumnPiece {
+  customer: PickingCustomer;
+  items: PickingCustomerItem[];
+  continued: boolean;
 }
 
 /**
- * כמה טורים תופסות קוביות בגבהים האלה, בסדר הזה: הדפדפן ממלא טור אחרי טור; קובייה שלמה שלא
- * נכנסת בטור עוברת לטור הבא, וקובייה גבוהה מטור ממשיכה מהמקום הפנוי לטורים הבאים.
+ * סידור הלקוחות בטורים — כאן ולא בדפדפן: בטורי CSS הדפדפן "מאזן" את הגבהים, ולקוח גדול בדף
+ * ריק יחסית נפרס דק על 3 טורים (ראו WORK_PLAN, 2026-12-02). טור מתמלא מלמעלה למטה בסדר
+ * הלקוחות; לקוח שלא נכנס במקום שנשאר עובר לטור הבא, ולקוח גבוה מטור שלם ממשיך בטור הבא
+ * תחת כותרת "המשך".
  */
-export function columnsNeeded(blockRows: number[]): number {
-  let columns = 0;
-  let used = COLUMN_ROWS;
-  for (const rows of blockRows) {
-    if (rows > COLUMN_ROWS) {
-      if (columns === 0) {
-        columns = 1;
-        used = 0;
-      }
+export function layoutColumns(customers: PickingCustomer[]): ColumnPiece[][] {
+  const columns: ColumnPiece[][] = [];
+  let column: ColumnPiece[] = [];
+  let used = 0;
+  const nextColumn = () => {
+    if (column.length) columns.push(column);
+    column = [];
+    used = 0;
+  };
+  for (const customer of customers) {
+    const rows = customerBlockRows(customer);
+    if (rows <= COLUMN_ROWS) {
+      if (used + rows > COLUMN_ROWS) nextColumn();
+      column.push({ customer, items: customer.items, continued: false });
       used += rows;
-      while (used > COLUMN_ROWS) {
-        columns += 1;
-        used -= COLUMN_ROWS;
-      }
-    } else if (used + rows <= COLUMN_ROWS) {
-      used += rows;
-    } else {
-      columns += 1;
-      used = rows;
+      continue;
     }
+    // לקוח גבוה מטור: מתחיל במקום שנשאר אם יש בו לפחות כותרת, פס ו-3 מוצרים.
+    if (COLUMN_ROWS - used < HEADER_ROWS + 4) nextColumn();
+    let piece: PickingCustomerItem[] = [];
+    let pieceRows = HEADER_ROWS + (customer.note ? 1 : 0);
+    let continued = false;
+    // שורה למוצר, ועוד שורה לפס הקטגוריה כשהיא מתחלפת (או בתחילת חלק חדש).
+    const itemRows = (item: PickingCustomerItem) =>
+      piece.at(-1)?.categoryName === item.categoryName ? 1 : 2;
+    for (const item of itemsByCategory(customer)) {
+      if (piece.length && used + pieceRows + itemRows(item) > COLUMN_ROWS) {
+        column.push({ customer, items: piece, continued });
+        nextColumn();
+        piece = [];
+        pieceRows = HEADER_ROWS;
+        continued = true;
+      }
+      pieceRows += itemRows(item);
+      piece.push(item);
+    }
+    column.push({ customer, items: piece, continued });
+    used += pieceRows;
   }
+  nextColumn();
   return columns;
 }
 
@@ -86,13 +117,20 @@ function cosine(a: Profile, b: Profile): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
+/** טורי הדף בקבוצות של 3 — דף מודפס לכל קבוצה (לקוח בודד גבוה מ-3 טורים ממשיך לדף נוסף). */
+export function columnPages(columns: ColumnPiece[][]): ColumnPiece[][][] {
+  const pages: ColumnPiece[][][] = [];
+  for (let i = 0; i < columns.length; i += COLUMNS) pages.push(columns.slice(i, i + COLUMNS));
+  return pages;
+}
+
 /** לקוחות בסדר שלהם, מחולקים לדפים רצופים שכל אחד נכנס ב-3 טורים (דף העוגות — בלי קיבוץ). */
 export function paginateCustomers(customers: PickingCustomer[]): PickingCustomer[][] {
   const pages: PickingCustomer[][] = [];
   let page: PickingCustomer[] = [];
   for (const customer of customers) {
     const next = [...page, customer];
-    if (page.length && columnsNeeded(next.map(customerBlockRows)) > COLUMNS) {
+    if (page.length && layoutColumns(next).length > COLUMNS) {
       pages.push(page);
       page = [customer];
     } else {
@@ -122,7 +160,9 @@ export function groupSimilarCustomers(
   const pageRows = COLUMNS * COLUMN_ROWS;
   /** הלקוחות (אינדקסים, בסדר הדף) נכנסים בדף אחד; לקוח בודד תמיד "נכנס" — הדפדפן ימשיך אותו. */
   const fits = (members: number[]) =>
-    members.length < 2 || columnsNeeded([...members].sort((m, n) => m - n).map(rowsOf)) <= COLUMNS;
+    members.length < 2 ||
+    layoutColumns([...members].sort((m, n) => m - n).flatMap((i) => customers[i] ?? [])).length <=
+      COLUMNS;
   // פרופיל של קבוצה = סכום הפרופילים המנורמלים של הלקוחות בה (כל לקוח במשקל שווה); הדמיון בין
   // שתי קבוצות = cosine בין הפרופילים שלהן. לקוח "דליל" (רק בגט) נמשך לקבוצה שבגט בולט בה,
   // גם אם אין לו מוצר משותף עם כל לקוח בה בנפרד.
