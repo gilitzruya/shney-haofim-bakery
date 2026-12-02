@@ -1,10 +1,11 @@
 import { roundLabel } from "@/data/catalog";
+import { NotesBox } from "@/components/admin/report-print";
 import type { DistributionGroup } from "@/lib/admin/reports";
 import { formatDate, formatWeekday } from "@/lib/format";
 
 /**
  * גיליון "דוח חלוקה / אריזה" להדפסה — מטריצה בסגנון הגיליון הידני:
- * שורה לכל לקוח, עמודה לכל מוצר, ושורת סה״כ בתחתית.
+ * שורה לכל לקוח, עמודה לכל מוצר, ושורת סה״כ בתחתית. פונט 14pt ותיבת הערות בסוף (החלטה 32).
  */
 export function PackingSheet({ date, groups }: { date: string; groups: DistributionGroup[] }) {
   return (
@@ -14,8 +15,8 @@ export function PackingSheet({ date, groups }: { date: string; groups: Distribut
       style={{ backgroundColor: "#fff" }}
     >
       <div className="mb-2 text-center">
-        <div className="text-[18px] font-bold text-black">דוח חלוקה / אריזה</div>
-        <div className="text-[12px] text-black">
+        <div className="text-[20pt] font-bold text-black">דוח חלוקה / אריזה</div>
+        <div className="text-[13pt] text-black">
           מאפיית שני האופים · {formatWeekday(date)}, {formatDate(date)}
         </div>
       </div>
@@ -23,6 +24,9 @@ export function PackingSheet({ date, groups }: { date: string; groups: Distribut
       {groups.map((group) => (
         <RoundMatrix key={group.round} group={group} />
       ))}
+      <div className="text-black">
+        <NotesBox />
+      </div>
     </div>
   );
 }
@@ -52,12 +56,12 @@ function RoundMatrix({ group }: { group: DistributionGroup }) {
     ),
   );
 
-  const cell = "border border-black px-1.5 py-1 text-center text-[11px] tabular-nums";
-  const head = "border border-black px-1.5 py-1 text-center text-[11px] font-bold";
+  const cell = "border border-black px-1.5 py-1 text-center text-[14pt] tabular-nums";
+  const head = "border border-black px-1.5 py-1 text-center text-[14pt] font-bold";
 
   return (
     <section className="mb-4 break-inside-avoid">
-      <div className="mb-1 text-[13px] font-bold text-black">
+      <div className="mb-1 text-[15pt] font-bold text-black">
         {roundLabel(group.round)} · {group.stops.length} לקוחות
       </div>
       <table className="w-full border-collapse text-black">

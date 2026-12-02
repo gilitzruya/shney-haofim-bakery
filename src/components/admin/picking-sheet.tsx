@@ -1,10 +1,11 @@
-import { departmentLabel, roundLabel, type DepartmentId, type RoundId } from "@/data/catalog";
+import { catalogCategories, departmentLabel, type RoundId } from "@/data/catalog";
+import { ReportPage, RoundBadge } from "@/components/admin/report-print";
+import { groupSimilarCustomers } from "@/lib/admin/customer-groups";
 import {
   pickingByCustomer,
   pickingQty,
+  type PickingCustomer,
   type PickingCustomerItem,
-  type PickingLine,
-  type PickingProduct,
   type PickingRound,
 } from "@/lib/admin/reports";
 import { formatDate, formatWeekday } from "@/lib/format";
@@ -20,41 +21,44 @@ function shortName(name: string): string {
 interface PickingPage {
   key: string;
   round: RoundId;
-  /** כותרת משנה לדף העוגות; null בדף הראשי של הסבב. */
-  subtitle: string | null;
-  /** "byProduct" — בלוק לכל מוצר (הדף הראשי); "byCustomer" — בלוק לכל לקוח (דף העוגות). */
-  layout: "byProduct" | "byCustomer";
-  products: PickingProduct[];
+  /** מה בדף: הקטגוריות הבולטות של קבוצת הלקוחות, או "עוגות ומאפים". */
+  title: string;
+  customers: PickingCustomer[];
+  /** מספר הדף בתוך הסבב, ומתוך כמה. */
+  index: number;
+  count: number;
 }
 
 /**
- * גיליון "דף ליקוט להעמסה" להדפסה (PRD §4.11) — לרוחב, 4 טורים, כדי שסבב שלם ייכנס בדף אחד.
- * הפועל עובר מוצר אחרי מוצר ומחלק לכל לקוח את הכמות שלו; ☐ לסימון מה שהוכן. דף נפרד לכל סבב,
- * ובתוך הסבב מוצרי "עוגות ומאפים" בדף משלהם — מחלקת העוגות מכינה ארגז לכל לקוח, ולכן הדף שלה
- * בנוי לפי לקוח: בלוק לכל לקוח, ובו הקטגוריות והמוצרים שלו.
+ * גיליון "דף ליקוט להעמסה" להדפסה (PRD §4.11, החלטה 32) — לרוחב, 3 טורים של קוביות לקוח: בכל
+ * קובייה הלקוח, הקטגוריות שהזמין והמוצרים עם הכמויות; ☐ לסימון מה שהוכן. לכל סבב:
+ *  - דף לכל קבוצת לקוחות דומים (groupSimilarCustomers) — כמו הדפים הידניים של המאפייה
+ *    (מלונות / בגטים ולחמניות / פרנות), אבל מחושב מההזמנות של היום.
+ *  - דף "עוגות ומאפים" — מחלקת העוגות מכינה ארגז לכל לקוח בנפרד.
+ * בכל דף הסבב בולט בכותרת, ותיבת הערות ריקה בתחתית.
  * הכיוון לרוחב מוגדר ב-styles.css (`@page picking`) — רק לגיליון הזה, שאר ההדפסות נשארות לאורך.
  */
 export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRound[] }) {
+  const categoryOrder = catalogCategories().map((c) => c.name);
   const pages: PickingPage[] = rounds.flatMap((round): PickingPage[] => {
-    const main = round.products.filter((p) => p.department !== "cakes");
-    const cakes = round.products.filter((p) => p.department === "cakes");
-    const all: PickingPage[] = [
-      {
-        key: `${round.round}-main`,
-        round: round.round,
-        subtitle: null,
-        layout: "byProduct",
-        products: main,
-      },
-      {
-        key: `${round.round}-cakes`,
-        round: round.round,
-        subtitle: departmentLabel("cakes"),
-        layout: "byCustomer",
-        products: cakes,
-      },
+    const main = pickingByCustomer(round.products.filter((p) => p.department !== "cakes"));
+    const cakes = pickingByCustomer(round.products.filter((p) => p.department === "cakes"));
+    const parts = [
+      ...groupSimilarCustomers(main, categoryOrder).map((group, i) => ({
+        key: `${round.round}-${i}`,
+        title: group.label,
+        customers: group.customers,
+      })),
+      ...(cakes.length
+        ? [{ key: `${round.round}-cakes`, title: departmentLabel("cakes"), customers: cakes }]
+        : []),
     ];
-    return all.filter((page) => page.products.length > 0);
+    return parts.map((part, i) => ({
+      ...part,
+      round: round.round,
+      index: i + 1,
+      count: parts.length,
+    }));
   });
 
   return (
@@ -64,25 +68,25 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
       style={{ backgroundColor: "#fff" }}
     >
       {pages.map((page) => {
-        let department: DepartmentId | null = null;
-        let category: string | null = null;
-        const customersCount = new Set(page.products.flatMap((p) => p.lines.map((l) => l.key)))
-          .size;
-        const linesCount = page.products.reduce((sum, p) => sum + p.lines.length, 0);
+        const linesCount = page.customers.reduce((sum, c) => sum + c.items.length, 0);
         return (
-          <section key={page.key} className="break-after-page text-black last:break-after-auto">
-            <div className="mb-1 flex items-center justify-between border-b-2 border-black pb-0.5">
-              <div className="flex items-baseline gap-3">
-                <span className="text-[16px] font-bold">
-                  דף ליקוט להעמסה{page.subtitle ? ` — ${page.subtitle}` : ""}
+          <ReportPage key={page.key}>
+            <div className="mb-2 flex items-center justify-between gap-3 border-b-2 border-black pb-1">
+              <div className="flex min-w-0 items-center gap-3">
+                <RoundBadge round={page.round} />
+                <span className="truncate text-[15pt] font-bold">
+                  דף ליקוט להעמסה — {page.title}
                 </span>
-                <span className="text-[11.5px] font-bold">
-                  {formatWeekday(date)}, {formatDate(date)} · {roundLabel(page.round)}
+                <span className="text-[12pt] font-bold whitespace-nowrap">
+                  {formatWeekday(date)}, {formatDate(date)}
                 </span>
               </div>
-              <div className="flex items-center gap-3.5 text-[10px]">
+              <div className="flex items-center gap-3.5 text-[11pt] whitespace-nowrap">
                 <span>
-                  {page.products.length} מוצרים · {customersCount} לקוחות · {linesCount} שורות
+                  {page.customers.length} לקוחות · {linesCount} שורות
+                </span>
+                <span className="font-bold">
+                  דף {page.index} מתוך {page.count}
                 </span>
                 <span className="flex items-center gap-1">
                   <CheckBox /> = הוכן
@@ -90,76 +94,8 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
               </div>
             </div>
 
-            {page.layout === "byCustomer" ? (
-              <CustomerBlocks products={page.products} />
-            ) : (
-              <div className="columns-4 gap-[9px]" style={{ columnRule: "1px solid #ccc" }}>
-                {page.products.map((product) => {
-                  // כותרת מחלקה כשהמחלקה מתחלפת (אותה קטגוריה יכולה להופיע בשתי מחלקות, למשל בגט),
-                  // וכותרת קטגוריה כשהקטגוריה מתחלפת בתוך המחלקה.
-                  const newDepartment = product.department !== department;
-                  const departmentHeader = newDepartment ? (
-                    <div className="mb-0.5 border-b-2 border-black text-[11.5px] font-extrabold">
-                      {product.department === "none"
-                        ? "מוצרים מוכנים"
-                        : departmentLabel(product.department)}
-                    </div>
-                  ) : null;
-                  const categoryHeader =
-                    newDepartment || product.categoryName !== category ? (
-                      <div
-                        className="mb-0.5 px-1 text-[10.5px] font-bold text-white"
-                        style={{ backgroundColor: "#444" }}
-                      >
-                        {product.categoryName}
-                      </div>
-                    ) : null;
-                  department = product.department;
-                  category = product.categoryName;
-                  return (
-                    <div key={product.productId} className="break-inside-avoid">
-                      {departmentHeader}
-                      {categoryHeader}
-                      <div className="mb-[3px] border border-[#777]">
-                        <div
-                          className="flex justify-between gap-1 border-b border-[#777] px-1 text-[11px] leading-[1.3] font-bold"
-                          style={{ backgroundColor: "#e4e4e4" }}
-                        >
-                          <span className="whitespace-nowrap">
-                            {product.productName}
-                            {product.sku ? (
-                              <span
-                                className="ms-1 text-[9.5px] font-normal"
-                                style={{ color: "#555" }}
-                              >
-                                ({product.sku})
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="whitespace-nowrap">
-                            {pickingQty(product.total, product.unit)}
-                            {product.lines.length > 1 ? (
-                              <span className="text-[9.5px] font-normal" style={{ color: "#555" }}>
-                                {" "}
-                                · {product.lines.length} לק׳
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                        <table className="w-full table-fixed border-collapse">
-                          <tbody>
-                            {product.lines.map((line) => (
-                              <PickingRow key={line.key} line={line} unit={product.unit} />
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+            <CustomerBlocks customers={page.customers} />
+          </ReportPage>
         );
       })}
     </div>
@@ -167,71 +103,68 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
 }
 
 /**
- * דף העוגות לפי לקוח: בלוק לכל לקוח (לפי קוד) — בראשו הלקוח והערת ההזמנה, ומתחתיו כל קטגוריה
- * שהזמין ממנה עם המוצרים והכמויות שלו. מחלקת העוגות מכינה ארגז אחרי ארגז, כך שכל לקוח מרוכז
- * במקום אחד. אותו סגנון ואותם 4 טורים כמו בלוק מוצר בדף הראשי.
+ * קוביות הלקוחות של דף: קובייה לכל לקוח (לפי קוד) — בראשה הלקוח והערת ההזמנה, ומתחתיה כל
+ * קטגוריה שהזמין ממנה עם המוצרים והכמויות שלו. כך כל ארגז מרוכז במקום אחד.
  */
-function CustomerBlocks({ products }: { products: PickingProduct[] }) {
-  const cell =
-    "overflow-hidden px-[3px] text-[10.5px] leading-[1.25] text-ellipsis whitespace-nowrap";
+function CustomerBlocks({ customers }: { customers: PickingCustomer[] }) {
+  const cell = "overflow-hidden px-1 text-[14pt] leading-[1.25] text-ellipsis whitespace-nowrap";
   return (
-    <div className="columns-4 gap-[9px]" style={{ columnRule: "1px solid #ccc" }}>
-      {pickingByCustomer(products).map((customer) => {
-        const categories: { name: string; items: PickingCustomerItem[] }[] = [];
+    <div className="columns-3 gap-4" style={{ columnRule: "1px solid #ccc" }}>
+      {customers.map((customer) => {
+        // לפי שם הקטגוריה ולא לפי רצף: אותה קטגוריה יכולה להגיע משתי מחלקות (למשל בגט).
+        const categories = new Map<string, PickingCustomerItem[]>();
         for (const item of customer.items) {
-          const last = categories.at(-1);
-          if (last && last.name === item.categoryName) last.items.push(item);
-          else categories.push({ name: item.categoryName, items: [item] });
+          categories.set(item.categoryName, [...(categories.get(item.categoryName) ?? []), item]);
         }
         return (
-          // רווח ומסגרת עבה בין לקוח ללקוח, וכותרת לקוח גדולה ומודגשת — כדי שיהיה ברור איפה
-          // נגמרת הזמנה אחת ומתחילה הבאה (הפסים הכהים בתוך הבלוק הם קטגוריות, לא לקוחות).
-          <div key={customer.key} className="mb-4 break-inside-avoid border-[1.5px] border-black">
+          // רווח גדול ומסגרת עבה בין לקוח ללקוח, וכותרת לקוח גדולה ומודגשת — כדי שיהיה ברור איפה
+          // נגמרת הזמנה אחת ומתחילה הבאה (הפסים הכהים בתוך הקובייה הם קטגוריות, לא לקוחות).
+          <div key={customer.key} className="mb-10 break-inside-avoid border-2 border-black">
             <div
-              className="flex items-baseline justify-between gap-1 border-b-[1.5px] border-black px-1 py-[2px] text-[13px] leading-[1.25] font-extrabold"
+              className="flex items-baseline justify-between gap-1 border-b-2 border-black px-1.5 py-0.5 text-[16pt] leading-[1.25] font-extrabold"
               style={{ backgroundColor: "#d6d6d6" }}
             >
               <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                <span className="me-1.5 text-[11px] font-bold">{customer.customerCode ?? ""}</span>
+                <span className="me-2 text-[13pt] font-bold">{customer.customerCode ?? ""}</span>
                 {customer.branchName ? `${customer.branchName} · ` : ""}
                 {shortName(customer.customerName)}
               </span>
-              <span className="text-[9.5px] font-normal whitespace-nowrap">
+              <span className="text-[10pt] font-normal whitespace-nowrap">
                 {customer.items.length} מוצרים
               </span>
             </div>
             {customer.note ? (
-              <div className="px-[3px] text-[9.5px] leading-[1.2]" style={{ color: "#7a5200" }}>
+              <div className="px-1 text-[12pt] leading-[1.2]" style={{ color: "#7a5200" }}>
                 הערה: {customer.note}
               </div>
             ) : null}
-            {categories.map((category) => (
-              <div key={category.name}>
+            {[...categories].map(([name, items]) => (
+              <div key={name}>
                 <div
-                  className="px-1 text-[9.5px] leading-[1.3] font-bold text-white"
+                  className="px-1.5 text-[12pt] leading-[1.3] font-bold text-white"
                   style={{ backgroundColor: "#444" }}
                 >
-                  {category.name}
+                  {name}
                 </div>
                 <table className="w-full table-fixed border-collapse">
                   <tbody>
-                    {category.items.map((item) => (
+                    {items.map((item) => (
                       <tr
                         key={item.productId}
                         className="border-t border-[#e2e2e2] first:border-t-0"
                       >
-                        <td className={`${cell} w-[14px] pe-0`}>
+                        <td className={`${cell} w-[20px] pe-0`}>
                           <CheckBox />
                         </td>
                         <td className={cell}>
                           {item.productName}
                           {item.sku ? (
-                            <span className="ms-1 text-[9.5px]" style={{ color: "#555" }}>
+                            <span className="ms-1 text-[11pt]" style={{ color: "#555" }}>
                               ({item.sku})
                             </span>
                           ) : null}
                         </td>
-                        <td className={`${cell} w-[50px] text-center font-bold`}>
+                        <td className={`${cell} w-[78px] text-center font-bold`}>
                           {pickingQty(item.qty, item.unit)}
                         </td>
                       </tr>
@@ -247,40 +180,6 @@ function CustomerBlocks({ products }: { products: PickingProduct[] }) {
   );
 }
 
-function PickingRow({ line, unit }: { line: PickingLine; unit: "unit" | "kg" }) {
-  const cell =
-    "overflow-hidden px-[3px] text-[10.5px] leading-[1.25] text-ellipsis whitespace-nowrap";
-  return (
-    <>
-      <tr className="border-t border-[#e2e2e2] first:border-t-0">
-        <td className={`${cell} w-[14px] pe-0`}>
-          <CheckBox />
-        </td>
-        <td className={`${cell} w-[32px] text-[9.5px]`} style={{ color: "#555" }}>
-          {line.customerCode ?? ""}
-        </td>
-        <td className={cell}>
-          {line.branchName ? <b>{line.branchName} · </b> : null}
-          {shortName(line.customerName)}
-        </td>
-        <td className={`${cell} w-[50px] text-center font-bold`}>{pickingQty(line.qty, unit)}</td>
-      </tr>
-      {line.note ? (
-        <tr>
-          <td />
-          <td
-            colSpan={3}
-            className="px-[3px] pb-0.5 text-[9.5px] leading-[1.2]"
-            style={{ color: "#7a5200" }}
-          >
-            הערה: {line.note}
-          </td>
-        </tr>
-      ) : null}
-    </>
-  );
-}
-
 function CheckBox() {
-  return <span className="inline-block size-[9px] border-[1.2px] border-black align-[-1px]" />;
+  return <span className="inline-block size-[12px] border-[1.5px] border-black align-[-1px]" />;
 }
