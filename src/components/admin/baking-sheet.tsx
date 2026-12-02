@@ -66,7 +66,7 @@ export function BakingSheet({
         const columns = page.round === "all" ? ROUNDS.length + 1 : 1;
         const rowsCount = page.groups.reduce((sum, g) => sum + g.rows.length, 0);
         return (
-          <ReportPage key={page.key}>
+          <ReportPage key={page.key} keepNotesWithContent>
             <div className="mb-2 flex items-center justify-between gap-3 border-b-2 border-black pb-1.5">
               <div className="flex min-w-0 items-center gap-3">
                 {page.round !== "all" ? <RoundBadge round={page.round} /> : null}

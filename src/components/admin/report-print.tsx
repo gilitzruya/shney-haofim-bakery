@@ -10,20 +10,31 @@ import { roundLabel, type RoundId } from "@/data/catalog";
  * דף אחד בגיליון: התוכן למעלה, ותיבת "הערות" ריקה בתחתית הדף לכתיבה ביד. הגובה המינימלי
  * (`.report-page` ב-styles.css) הוא גובה הדף המודפס — כך שהתיבה נדחפת לתחתית; אם התוכן גולש
  * לדף נוסף, התיבה יוצאת בסוף התוכן.
+ * `keepNotesWithContent` — בטבלה (דוח הייצור): לא להשאיר את התיבה לבד בדף, אלא להעביר איתה את
+ * השורות האחרונות. לא בדף הליקוט: שם הטורים הם בלוק אחד, והדפדפן היה מעביר את כולם לדף הבא
+ * ומשאיר את הכותרת לבד.
  */
-export function ReportPage({ children }: { children: ReactNode }) {
+export function ReportPage({
+  children,
+  keepNotesWithContent = false,
+}: {
+  children: ReactNode;
+  keepNotesWithContent?: boolean | undefined;
+}) {
   return (
     <section className="report-page flex break-after-page flex-col text-black last:break-after-auto">
       {children}
-      <NotesBox />
+      <NotesBox keepWithContent={keepNotesWithContent} />
     </section>
   );
 }
 
 /** תיבת הערות ריקה: מסגרת בלבד, בלי שורות (~25 מ״מ). */
-export function NotesBox() {
+export function NotesBox({ keepWithContent = false }: { keepWithContent?: boolean | undefined }) {
   return (
-    <div className="mt-auto break-before-avoid break-inside-avoid pt-3">
+    <div
+      className={`mt-auto break-inside-avoid pt-3 ${keepWithContent ? "break-before-avoid" : ""}`}
+    >
       <div className="h-[25mm] border-[1.5px] border-black px-2 pt-1">
         <div className="text-[12pt] font-bold">הערות:</div>
       </div>

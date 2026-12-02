@@ -1,6 +1,10 @@
 import { catalogCategories, departmentLabel, type RoundId } from "@/data/catalog";
 import { ReportPage, RoundBadge } from "@/components/admin/report-print";
-import { groupSimilarCustomers } from "@/lib/admin/customer-groups";
+import {
+  groupSimilarCustomers,
+  keepBlockWhole,
+  paginateCustomers,
+} from "@/lib/admin/customer-groups";
 import {
   pickingByCustomer,
   pickingQty,
@@ -34,7 +38,7 @@ interface PickingPage {
  * קובייה הלקוח, הקטגוריות שהזמין והמוצרים עם הכמויות; ☐ לסימון מה שהוכן. לכל סבב:
  *  - דף לכל קבוצת לקוחות דומים (groupSimilarCustomers) — כמו הדפים הידניים של המאפייה
  *    (מלונות / בגטים ולחמניות / פרנות), אבל מחושב מההזמנות של היום.
- *  - דף "עוגות ומאפים" — מחלקת העוגות מכינה ארגז לכל לקוח בנפרד.
+ *  - דף "עוגות ומאפים" — מחלקת העוגות מכינה ארגז לכל לקוח בנפרד (כמה דפים אם לא נכנס באחד).
  * בכל דף הסבב בולט בכותרת, ותיבת הערות ריקה בתחתית.
  * הכיוון לרוחב מוגדר ב-styles.css (`@page picking`) — רק לגיליון הזה, שאר ההדפסות נשארות לאורך.
  */
@@ -49,9 +53,11 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
         title: group.label,
         customers: group.customers,
       })),
-      ...(cakes.length
-        ? [{ key: `${round.round}-cakes`, title: departmentLabel("cakes"), customers: cakes }]
-        : []),
+      ...paginateCustomers(cakes).map((customers, i) => ({
+        key: `${round.round}-cakes-${i}`,
+        title: departmentLabel("cakes"),
+        customers,
+      })),
     ];
     return parts.map((part, i) => ({
       ...part,
@@ -119,9 +125,14 @@ function CustomerBlocks({ customers }: { customers: PickingCustomer[] }) {
         return (
           // רווח גדול ומסגרת עבה בין לקוח ללקוח, וכותרת לקוח גדולה ומודגשת — כדי שיהיה ברור איפה
           // נגמרת הזמנה אחת ומתחילה הבאה (הפסים הכהים בתוך הקובייה הם קטגוריות, לא לקוחות).
-          <div key={customer.key} className="mb-10 break-inside-avoid border-2 border-black">
+          // קובייה גבוהה מטור נמשכת לטור הבא (keepBlockWhole); המסגרת נסגרת ונפתחת בכל טור.
+          <div
+            key={customer.key}
+            className={`mb-10 border-2 border-black ${keepBlockWhole(customer) ? "break-inside-avoid" : ""}`}
+            style={{ boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }}
+          >
             <div
-              className="flex items-baseline justify-between gap-1 border-b-2 border-black px-1.5 py-0.5 text-[16pt] leading-[1.25] font-extrabold"
+              className="flex break-after-avoid items-baseline justify-between gap-1 border-b-2 border-black px-1.5 py-0.5 text-[16pt] leading-[1.25] font-extrabold"
               style={{ backgroundColor: "#d6d6d6" }}
             >
               <span className="overflow-hidden text-ellipsis whitespace-nowrap">
@@ -141,7 +152,7 @@ function CustomerBlocks({ customers }: { customers: PickingCustomer[] }) {
             {[...categories].map(([name, items]) => (
               <div key={name}>
                 <div
-                  className="px-1.5 text-[12pt] leading-[1.3] font-bold text-white"
+                  className="break-after-avoid px-1.5 text-[12pt] leading-[1.3] font-bold text-white"
                   style={{ backgroundColor: "#444" }}
                 >
                   {name}
@@ -151,7 +162,7 @@ function CustomerBlocks({ customers }: { customers: PickingCustomer[] }) {
                     {items.map((item) => (
                       <tr
                         key={item.productId}
-                        className="border-t border-[#e2e2e2] first:border-t-0"
+                        className="break-inside-avoid border-t border-[#e2e2e2] first:border-t-0"
                       >
                         <td className={`${cell} w-[20px] pe-0`}>
                           <CheckBox />

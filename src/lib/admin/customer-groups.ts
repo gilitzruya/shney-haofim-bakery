@@ -5,7 +5,8 @@ import type { PickingCustomer } from "@/lib/admin/reports";
  * הידניים של המאפייה (מלונות / בגטים ולחמניות / פרנות). הקיבוץ דינמי — לפי מה שהוזמן היום:
  *  1. "סוגי לקוחות": פרופיל לכל לקוח = כמה מוצרים הזמין מכל קטגוריה; דמיון = cosine בין
  *     הפרופילים; איחוד הקבוצות הדומות ביותר כל עוד הדמיון מעל הסף.
- *  2. סוג שלא נכנס בדף אחד מתחלק למספר הדפים המינימלי, לתתי-קבוצות דומות.
+ *  2. סוג שלא נכנס בדף אחד מתחלק למספר הדפים המינימלי, לתתי-קבוצות דומות. "נכנס בדף" = נכנס
+ *     ב-3 טורים כשהדפדפן ממלא טור אחרי טור בסדר הלקוחות ולא שובר קובייה (columnsNeeded).
  *  3. דף קטן (פחות מחצי דף) מצטרף לדף הדומה ביותר שיש בו מקום — בלי דפים ריקים.
  * דטרמיניסטי: אותן הזמנות → אותה חלוקה. שוויון נשבר לפי סדר הלקוחות שהתקבל (לפי קוד).
  */
@@ -13,14 +14,51 @@ import type { PickingCustomer } from "@/lib/admin/reports";
 /** גובה משוער של קוביית לקוח, ביחידות של שורת מוצר בדף (14pt). */
 export function customerBlockRows(customer: PickingCustomer): number {
   const categories = new Set(customer.items.map((i) => i.categoryName)).size;
-  // כותרת הלקוח (16pt) + רווח עד הלקוח הבא ≈ 3 שורות; פס קטגוריה ≈ שורה; הערה ≈ שורה.
-  return 3 + categories + customer.items.length + (customer.note ? 1 : 0);
+  // כותרת הלקוח (16pt) + רווח עד הלקוח הבא ≈ 3.5 שורות; פס קטגוריה ≈ שורה; הערה ≈ שורה.
+  return 3.5 + categories + customer.items.length + (customer.note ? 1 : 0);
 }
 
-/** קיבולת דף ליקוט לרוחב, 3 טורים, אחרי כותרת ותיבת הערות — עם מרווח לשבירת טורים. */
-export const PAGE_CAPACITY_ROWS = 66;
+/** גובה טור בדף ליקוט לרוחב, אחרי כותרת הדף ותיבת ההערות, בשורות — עם מרווח ביטחון. */
+const COLUMN_ROWS = 24;
+const COLUMNS = 3;
 const MIN_SIMILARITY = 0.4;
 const SMALL_SHARE = 0.5;
+
+/**
+ * קוביית לקוח שנכנסת בטור נשמרת שלמה (`break-inside-avoid`). קובייה גבוהה מטור (מלון עם 20+
+ * מוצרים) נמשכת לטור הבא — אחרת הדפדפן משאיר אותה שלמה לכל גובה הדף ודוחף את ההערות לדף נוסף.
+ */
+export function keepBlockWhole(customer: PickingCustomer): boolean {
+  return customerBlockRows(customer) <= COLUMN_ROWS;
+}
+
+/**
+ * כמה טורים תופסות קוביות בגבהים האלה, בסדר הזה: הדפדפן ממלא טור אחרי טור; קובייה שלמה שלא
+ * נכנסת בטור עוברת לטור הבא, וקובייה גבוהה מטור ממשיכה מהמקום הפנוי לטורים הבאים.
+ */
+export function columnsNeeded(blockRows: number[]): number {
+  let columns = 0;
+  let used = COLUMN_ROWS;
+  for (const rows of blockRows) {
+    if (rows > COLUMN_ROWS) {
+      if (columns === 0) {
+        columns = 1;
+        used = 0;
+      }
+      used += rows;
+      while (used > COLUMN_ROWS) {
+        columns += 1;
+        used -= COLUMN_ROWS;
+      }
+    } else if (used + rows <= COLUMN_ROWS) {
+      used += rows;
+    } else {
+      columns += 1;
+      used = rows;
+    }
+  }
+  return columns;
+}
 
 export interface CustomerGroup {
   label: string;
@@ -48,6 +86,23 @@ function cosine(a: Profile, b: Profile): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
+/** לקוחות בסדר שלהם, מחולקים לדפים רצופים שכל אחד נכנס ב-3 טורים (דף העוגות — בלי קיבוץ). */
+export function paginateCustomers(customers: PickingCustomer[]): PickingCustomer[][] {
+  const pages: PickingCustomer[][] = [];
+  let page: PickingCustomer[] = [];
+  for (const customer of customers) {
+    const next = [...page, customer];
+    if (page.length && columnsNeeded(next.map(customerBlockRows)) > COLUMNS) {
+      pages.push(page);
+      page = [customer];
+    } else {
+      page = next;
+    }
+  }
+  if (page.length) pages.push(page);
+  return pages;
+}
+
 interface Cluster {
   members: number[];
   rows: number;
@@ -60,11 +115,14 @@ interface Cluster {
 export function groupSimilarCustomers(
   customers: PickingCustomer[],
   categoryOrder: string[],
-  capacity: number = PAGE_CAPACITY_ROWS,
 ): CustomerGroup[] {
   const profiles = customers.map(profileOf);
   const rows = customers.map(customerBlockRows);
   const rowsOf = (i: number) => rows[i] ?? 0;
+  const pageRows = COLUMNS * COLUMN_ROWS;
+  /** הלקוחות (אינדקסים, בסדר הדף) נכנסים בדף אחד; לקוח בודד תמיד "נכנס" — הדפדפן ימשיך אותו. */
+  const fits = (members: number[]) =>
+    members.length < 2 || columnsNeeded([...members].sort((m, n) => m - n).map(rowsOf)) <= COLUMNS;
   // פרופיל של קבוצה = סכום הפרופילים המנורמלים של הלקוחות בה (כל לקוח במשקל שווה); הדמיון בין
   // שתי קבוצות = cosine בין הפרופילים שלהן. לקוח "דליל" (רק בגט) נמשך לקבוצה שבגט בולט בה,
   // גם אם אין לו מוצר משותף עם כל לקוח בה בנפרד.
@@ -117,19 +175,19 @@ export function groupSimilarCustomers(
   const types = agglomerate(singles(customers.map((_, i) => i)), 1, MIN_SIMILARITY);
 
   // שלב 2: סוג גדול מדף מתחלק ל-k דפים (k המינימלי שאפשר): מחלקים אותו ל-k תתי-קבוצות דומות,
-  // ומדף שחורג מעבירים כל פעם את הלקוח שהכי מתאים לדף אחר שיש בו מקום. לקוח שגדול מדף שלם
-  // נשאר לבד (הדפדפן ימשיך אותו לדף הבא). אם אי אפשר — k+1.
+  // ומדף שחורג מעבירים כל פעם את הלקוח שהכי מתאים לדף אחר שיש בו מקום (דף שנכנס נשאר כזה,
+  // ולכן זה נגמר). לקוח שגדול מדף שלם נשאר לבד (הדפדפן ימשיך אותו לדף הבא). אם אי אפשר — k+1.
   const pages: Cluster[] = types.flatMap((type) => {
-    if (type.rows <= capacity) return [type];
-    for (let k = Math.ceil(type.rows / capacity); ; k++) {
+    if (fits(type.members)) return [type];
+    for (let k = Math.ceil(type.rows / pageRows); ; k++) {
       const parts = agglomerate(singles(type.members), k, -1);
       for (;;) {
         let best: { from: number; to: number; m: number; s: number } | null = null;
         parts.forEach((from, f) => {
-          if (from.rows <= capacity || from.members.length < 2) return;
+          if (fits(from.members)) return;
           for (const m of from.members) {
             parts.forEach((to, t) => {
-              if (t === f || to.rows + rowsOf(m) > capacity) return;
+              if (t === f || !fits([...to.members, m])) return;
               const s = linkage({ members: [m], rows: 0 }, to);
               if (!best || s > best.s) best = { from: f, to: t, m, s };
             });
@@ -149,7 +207,7 @@ export function groupSimilarCustomers(
           rows: target.rows + rowsOf(m),
         };
       }
-      if (parts.every((part) => part.rows <= capacity || part.members.length === 1)) return parts;
+      if (parts.every((part) => fits(part.members))) return parts;
     }
   });
 
@@ -158,12 +216,12 @@ export function groupSimilarCustomers(
     let best: { a: number; b: number; s: number } | null = null;
     const small = pages
       .map((page, i) => ({ page, i }))
-      .filter(({ page }) => page.rows < capacity * SMALL_SHARE)
+      .filter(({ page }) => page.rows < pageRows * SMALL_SHARE)
       .sort((p, q) => p.page.rows - q.page.rows || p.i - q.i);
     for (const { page, i } of small) {
       for (let j = 0; j < pages.length; j++) {
         const other = pages[j];
-        if (j === i || !other || page.rows + other.rows > capacity) continue;
+        if (j === i || !other || !fits([...page.members, ...other.members])) continue;
         const s = linkage(page, other);
         if (!best || s > best.s) best = { a: Math.min(i, j), b: Math.max(i, j), s };
       }
