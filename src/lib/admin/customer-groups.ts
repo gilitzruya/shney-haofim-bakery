@@ -1,4 +1,16 @@
-import type { PickingCustomer, PickingCustomerItem } from "@/lib/admin/reports";
+import {
+  FILTER_LINE_MM,
+  layoutPieces,
+  type BlockRows,
+  type PageSpec,
+  type Piece,
+} from "@/lib/admin/print-page";
+import type {
+  PickingCustomer,
+  PickingCustomerItem,
+  PickingLine,
+  PickingProduct,
+} from "@/lib/admin/reports";
 
 /**
  * קיבוץ לקוחות דומים לדפי ליקוט (PRD §4.11, החלטה 32): כל קבוצה מודפסת בדף משלה, כמו הדפים
@@ -6,17 +18,34 @@ import type { PickingCustomer, PickingCustomerItem } from "@/lib/admin/reports";
  *  1. "סוגי לקוחות": פרופיל לכל לקוח = כמה מוצרים הזמין מכל קטגוריה; דמיון = cosine בין
  *     הפרופילים; איחוד הקבוצות הדומות ביותר כל עוד הדמיון מעל הסף.
  *  2. סוג שלא נכנס בדף אחד מתחלק למספר הדפים המינימלי, לתתי-קבוצות דומות. "נכנס בדף" = נכנס
- *     ב-3 טורים כמו ש-layoutColumns מסדר אותם.
+ *     בטורי הדף (cubeGrid) כמו ש-layoutColumns מסדר אותם.
  *  3. דף קטן (פחות מחצי דף) מצטרף לדף הדומה ביותר שיש בו מקום — בלי דפים ריקים.
  * דטרמיניסטי: אותן הזמנות → אותה חלוקה. שוויון נשבר לפי סדר הלקוחות שהתקבל (לפי קוד).
  */
 
 /** גובה כותרת לקוח (16pt) + הרווח עד הלקוח הבא, ביחידות של שורת מוצר בדף (14pt). */
 const HEADER_ROWS = 3.5;
-/** גובה טור בדף ליקוט לרוחב (שוליים 10 מ״מ), אחרי כותרת הדף ותיבת ההערות, בשורות. נמדד ~24.3,
- *  והרווח שאחרי הלקוח האחרון בטור לא מודפס (last:mb-0) — 25 משאיר מרווח ביטחון של כשורה וחצי. */
-const COLUMN_ROWS = 25;
-const COLUMNS = 3;
+
+/** קוביות בדף ליקוט לרוחב (שוליים 10 מ״מ): כמה טורים, וכמה שורות מוצר (14pt) בכל טור אחרי כותרת
+ *  הדף ותיבת ההערות. A4: נמדד ~24.3, והרווח שאחרי הקובייה האחרונה בטור לא מודפס (last:mb-0) —
+ *  25 משאיר מרווח ביטחון של כשורה וחצי. A3: 87 מ״מ גבוה יותר (כ-14 שורות של 6.2 מ״מ), ו-4 טורים
+ *  ברוחב קרוב לטור של A4 (החלטה 40). */
+export interface CubeGrid {
+  columns: number;
+  columnRows: number;
+}
+
+export function cubeGrid(spec: PageSpec): CubeGrid {
+  const grid = spec.paper === "A3" ? { columns: 4, columnRows: 38 } : { columns: 3, columnRows: 25 };
+  // שורת הסינון מתחת לכותרת הדף לוקחת מהטור (שורת מוצר 14pt ≈ 6.2 מ״מ).
+  return spec.filtered
+    ? { ...grid, columnRows: grid.columnRows - Math.ceil(FILTER_LINE_MM / ROW_MM) }
+    : grid;
+}
+
+/** גובה שורת מוצר בקובייה (14pt), במ״מ. */
+const ROW_MM = 6.2;
+
 const MIN_SIMILARITY = 0.4;
 const SMALL_SHARE = 0.5;
 
@@ -47,59 +76,34 @@ export function customerBlockRows(customer: PickingCustomer): number {
 }
 
 /** חלק מקוביית לקוח בטור: כל הלקוח, או המשך שלו מהטור הקודם (`continued`). */
-export interface ColumnPiece {
-  customer: PickingCustomer;
-  items: PickingCustomerItem[];
-  continued: boolean;
+export type ColumnPiece = Piece<PickingCustomer, PickingCustomerItem>;
+
+/** קוביית לקוח: כותרת (והערה בחלק הראשון), ושורה לכל מוצר — ועוד שורה לפס הקטגוריה כשהיא
+ *  מתחלפת או בתחילת חלק. */
+const customerRows: BlockRows<PickingCustomer, PickingCustomerItem> = {
+  items: itemsByCategory,
+  headRows: (customer, continued) => HEADER_ROWS + (continued ? 0 : noteRows(customer.note)),
+  itemRows: (item, prev) => (prev?.categoryName === item.categoryName ? 1 : 2),
+};
+
+/** סידור הלקוחות בטורי הדף (ראו layoutPieces). */
+export function layoutColumns(customers: PickingCustomer[], grid: CubeGrid): ColumnPiece[][] {
+  return layoutPieces(customers, customerRows, grid.columnRows);
 }
 
-/**
- * סידור הלקוחות בטורים — כאן ולא בדפדפן: בטורי CSS הדפדפן "מאזן" את הגבהים, ולקוח גדול בדף
- * ריק יחסית נפרס דק על 3 טורים (ראו WORK_PLAN, 2026-12-02). טור מתמלא מלמעלה למטה בסדר
- * הלקוחות; לקוח שלא נכנס במקום שנשאר עובר לטור הבא, ולקוח גבוה מטור שלם ממשיך בטור הבא
- * תחת כותרת "המשך".
- */
-export function layoutColumns(customers: PickingCustomer[]): ColumnPiece[][] {
-  const columns: ColumnPiece[][] = [];
-  let column: ColumnPiece[] = [];
-  let used = 0;
-  const nextColumn = () => {
-    if (column.length) columns.push(column);
-    column = [];
-    used = 0;
-  };
-  for (const customer of customers) {
-    const rows = customerBlockRows(customer);
-    if (rows <= COLUMN_ROWS) {
-      if (used + rows > COLUMN_ROWS) nextColumn();
-      column.push({ customer, items: customer.items, continued: false });
-      used += rows;
-      continue;
-    }
-    // לקוח גבוה מטור: מתחיל במקום שנשאר אם יש בו לפחות כותרת, פס ו-3 מוצרים.
-    if (COLUMN_ROWS - used < HEADER_ROWS + 4) nextColumn();
-    let piece: PickingCustomerItem[] = [];
-    let pieceRows = HEADER_ROWS + noteRows(customer.note);
-    let continued = false;
-    // שורה למוצר, ועוד שורה לפס הקטגוריה כשהיא מתחלפת (או בתחילת חלק חדש).
-    const itemRows = (item: PickingCustomerItem) =>
-      piece.at(-1)?.categoryName === item.categoryName ? 1 : 2;
-    for (const item of itemsByCategory(customer)) {
-      if (piece.length && used + pieceRows + itemRows(item) > COLUMN_ROWS) {
-        column.push({ customer, items: piece, continued });
-        nextColumn();
-        piece = [];
-        pieceRows = HEADER_ROWS;
-        continued = true;
-      }
-      pieceRows += itemRows(item);
-      piece.push(item);
-    }
-    column.push({ customer, items: piece, continued });
-    used += pieceRows;
-  }
-  nextColumn();
-  return columns;
+/** חלק מקוביית מוצר בהדפסה לפי מוצר (החלטה 40). */
+export type ProductPiece = Piece<PickingProduct, PickingLine>;
+
+/** קוביית מוצר: כותרת המוצר, ושורה לכל לקוח — ומתחתיה הערת ההזמנה של הלקוח, אם יש. */
+const productRows: BlockRows<PickingProduct, PickingLine> = {
+  items: (product) => product.lines,
+  headRows: () => HEADER_ROWS,
+  itemRows: (line) => 1 + noteRows(line.note),
+};
+
+/** סידור קוביות המוצרים בטורי הדף, בסדר שהתקבל (מחלקה ואז קטלוג). */
+export function layoutProductColumns(products: PickingProduct[], grid: CubeGrid): ProductPiece[][] {
+  return layoutPieces(products, productRows, grid.columnRows);
 }
 
 export interface CustomerGroup {
@@ -128,20 +132,13 @@ function cosine(a: Profile, b: Profile): number {
   return na && nb ? dot / Math.sqrt(na * nb) : 0;
 }
 
-/** טורי הדף בקבוצות של 3 — דף מודפס לכל קבוצה (לקוח בודד גבוה מ-3 טורים ממשיך לדף נוסף). */
-export function columnPages(columns: ColumnPiece[][]): ColumnPiece[][][] {
-  const pages: ColumnPiece[][][] = [];
-  for (let i = 0; i < columns.length; i += COLUMNS) pages.push(columns.slice(i, i + COLUMNS));
-  return pages;
-}
-
-/** לקוחות בסדר שלהם, מחולקים לדפים רצופים שכל אחד נכנס ב-3 טורים (דף העוגות — בלי קיבוץ). */
-export function paginateCustomers(customers: PickingCustomer[]): PickingCustomer[][] {
+/** לקוחות בסדר שלהם, מחולקים לדפים רצופים שכל אחד נכנס בטורי הדף (דף העוגות — בלי קיבוץ). */
+export function paginateCustomers(customers: PickingCustomer[], grid: CubeGrid): PickingCustomer[][] {
   const pages: PickingCustomer[][] = [];
   let page: PickingCustomer[] = [];
   for (const customer of customers) {
     const next = [...page, customer];
-    if (page.length && layoutColumns(next).length > COLUMNS) {
+    if (page.length && layoutColumns(next, grid).length > grid.columns) {
       pages.push(page);
       page = [customer];
     } else {
@@ -164,16 +161,19 @@ interface Cluster {
 export function groupSimilarCustomers(
   customers: PickingCustomer[],
   categoryOrder: string[],
+  grid: CubeGrid,
 ): CustomerGroup[] {
   const profiles = customers.map(profileOf);
   const rows = customers.map(customerBlockRows);
   const rowsOf = (i: number) => rows[i] ?? 0;
-  const pageRows = COLUMNS * COLUMN_ROWS;
+  const pageRows = grid.columns * grid.columnRows;
   /** הלקוחות (אינדקסים, בסדר הדף) נכנסים בדף אחד; לקוח בודד תמיד "נכנס" — הדפדפן ימשיך אותו. */
   const fits = (members: number[]) =>
     members.length < 2 ||
-    layoutColumns([...members].sort((m, n) => m - n).flatMap((i) => customers[i] ?? [])).length <=
-      COLUMNS;
+    layoutColumns(
+      [...members].sort((m, n) => m - n).flatMap((i) => customers[i] ?? []),
+      grid,
+    ).length <= grid.columns;
   // פרופיל של קבוצה = סכום הפרופילים המנורמלים של הלקוחות בה (כל לקוח במשקל שווה); הדמיון בין
   // שתי קבוצות = cosine בין הפרופילים שלהן. לקוח "דליל" (רק בגט) נמשך לקבוצה שבגט בולט בה,
   // גם אם אין לו מוצר משותף עם כל לקוח בה בנפרד.
@@ -282,31 +282,38 @@ export function groupSimilarCustomers(
     merge(pages, best.a, best.b);
   }
 
+  return pages
+    .map((page) => {
+      const members = page.members.flatMap((i) => customers[i] ?? []);
+      return { ...describeGroup(members, categoryOrder), customers: members, first: page.members[0] ?? 0 };
+    })
+    .sort((p, q) => p.dominant - q.dominant || p.first - q.first)
+    .map(({ label, customers: members }) => ({ label, customers: members }));
+}
+
+/**
+ * תווית לקבוצת לקוחות: הקטגוריה המובילה, ועוד עד שתיים שתופסות לפחות 15% מהמוצרים. `dominant` —
+ * המקום של הקטגוריה המובילה בקטלוג, לסידור הקבוצות בסדר יציב מיום ליום.
+ */
+export function describeGroup(
+  members: PickingCustomer[],
+  categoryOrder: string[],
+): { label: string; dominant: number } {
   const rank = (name: string) => {
     const i = categoryOrder.indexOf(name);
     return i === -1 ? Number.MAX_SAFE_INTEGER : i;
   };
-  return pages
-    .map((page) => {
-      const members = page.members.flatMap((i) => customers[i] ?? []);
-      const counts = new Map<string, number>();
-      for (const c of members) {
-        for (const item of c.items)
-          counts.set(item.categoryName, (counts.get(item.categoryName) ?? 0) + 1);
-      }
-      const total = [...counts.values()].reduce((s, n) => s + n, 0);
-      const top = [...counts.entries()].sort((p, q) => q[1] - p[1] || rank(p[0]) - rank(q[0]));
-      // תווית: הקטגוריה המובילה, ועוד עד שתיים שתופסות לפחות 15% מהמוצרים בדף.
-      const shown = top
-        .filter(([, n], i) => i === 0 || (i < 3 && n / total >= 0.15))
-        .map(([name]) => name);
-      return {
-        label: shown.sort((p, q) => rank(p) - rank(q)).join(" · "),
-        customers: members,
-        dominant: rank(top[0]?.[0] ?? ""),
-        first: page.members[0] ?? 0,
-      };
-    })
-    .sort((p, q) => p.dominant - q.dominant || p.first - q.first)
-    .map(({ label, customers: members }) => ({ label, customers: members }));
+  const counts = new Map<string, number>();
+  for (const c of members) {
+    for (const item of c.items) counts.set(item.categoryName, (counts.get(item.categoryName) ?? 0) + 1);
+  }
+  const total = [...counts.values()].reduce((s, n) => s + n, 0);
+  const top = [...counts.entries()].sort((p, q) => q[1] - p[1] || rank(p[0]) - rank(q[0]));
+  const shown = top
+    .filter(([, n], i) => i === 0 || (i < 3 && n / total >= 0.15))
+    .map(([name]) => name);
+  return {
+    label: shown.sort((p, q) => rank(p) - rank(q)).join(" · "),
+    dominant: rank(top[0]?.[0] ?? ""),
+  };
 }

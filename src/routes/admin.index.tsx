@@ -34,6 +34,7 @@ import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
 import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { intakeDayLabel, isNewOrder, nextBusinessDayIso } from "@/lib/admin/dates";
 import { summarizeDay } from "@/lib/admin/selectors";
+import { DEFAULT_PAPER } from "@/lib/admin/print-page";
 import { buildDepartmentReports, buildPickingReport } from "@/lib/admin/reports";
 import { serverNowMs } from "@/lib/cutoff";
 import {
@@ -171,9 +172,9 @@ function AdminHomePage() {
 
   return (
     <AdminShell>
-      {printTarget === "production" ? <BakingSheet date={date} reports={productionReports} round="all" /> : null}
+      {printTarget === "production" ? <BakingSheet date={date} reports={productionReports} round="all" paper={DEFAULT_PAPER} /> : null}
       {/* "דוח חלוקה" מהדף הראשי = דף הליקוט, ברירת המחדל של מסך דוח החלוקה. */}
-      {printTarget === "distribution" ? <PickingSheet date={date} rounds={pickingRounds} /> : null}
+      {printTarget === "distribution" ? <PickingSheet date={date} rounds={pickingRounds} spec={{ paper: DEFAULT_PAPER, landscape: true }} /> : null}
 
       <Section className="pt-4 pb-10 md:pt-6 print:hidden">
         <BusinessDaySummaryCard summary={hydrated ? summary : { date, ordersCount: 0, productsCount: 0, total: 0 }} views={hydrated ? dayViews : []} />

@@ -1,36 +1,34 @@
 import { AlertTriangle } from "lucide-react";
 
 import { catalogCategories, departmentLabel, type RoundId } from "@/data/catalog";
-import { ReportPage, RoundBadge } from "@/components/admin/report-print";
 import {
-  columnPages,
+  CheckBox,
+  PickingPageHeader,
+  ReportPage,
+  ReportSheet,
+} from "@/components/admin/report-print";
+import {
+  cubeGrid,
   groupSimilarCustomers,
   layoutColumns,
   paginateCustomers,
   type ColumnPiece,
 } from "@/lib/admin/customer-groups";
+import { columnPages, type PageSpec } from "@/lib/admin/print-page";
 import {
   pickingByCustomer,
   pickingQty,
+  shortName,
   type PickingCustomerItem,
   type PickingRound,
 } from "@/lib/admin/reports";
-import { formatDate, formatWeekday } from "@/lib/format";
-
-/** שם לקוח קצר לדף צפוף — בלי סיומת "בע״מ", שלא עוזרת לזהות את הארגז. */
-function shortName(name: string): string {
-  return name
-    .replace(/\s*בע["״]?מ\s*/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 interface PickingPage {
   key: string;
   round: RoundId;
   /** מה בדף: הקטגוריות הבולטות של קבוצת הלקוחות, או "עוגות ומאפים". */
   title: string;
-  /** עד 3 טורים, כל אחד רשימת קוביות לקוח (או המשך של לקוח מהטור הקודם). */
+  /** טורי הדף, כל אחד רשימת קוביות לקוח (או המשך של לקוח מהטור הקודם). */
   columns: ColumnPiece[][];
   /** מספר הדף בתוך הסבב, ומתוך כמה. */
   index: number;
@@ -38,34 +36,45 @@ interface PickingPage {
 }
 
 /**
- * גיליון "דף ליקוט להעמסה" להדפסה (PRD §4.11, החלטה 32) — לרוחב, 3 טורים של קוביות לקוח: בכל
- * קובייה הלקוח, הקטגוריות שהזמין והמוצרים עם הכמויות; ☐ לסימון מה שהוכן. לכל סבב:
+ * גיליון "דף ליקוט להעמסה" לפי לקוח להדפסה (PRD §4.11, החלטות 32, 40) — לרוחב, טורים של קוביות
+ * לקוח (3 ב-A4, 4 ב-A3): בכל קובייה הלקוח, הקטגוריות שהזמין והמוצרים עם הכמויות; ☐ לסימון מה
+ * שהוכן. לכל סבב:
  *  - דף לכל קבוצת לקוחות דומים (groupSimilarCustomers) — כמו הדפים הידניים של המאפייה
  *    (מלונות / בגטים ולחמניות / פרנות), אבל מחושב מההזמנות של היום.
  *  - דף "עוגות ומאפים" — מחלקת העוגות מכינה ארגז לכל לקוח בנפרד (כמה דפים אם לא נכנס באחד).
  * בכל דף הסבב בולט בכותרת, ותיבת הערות ריקה בתחתית.
- * הכיוון לרוחב מוגדר ב-styles.css (`@page picking`) — רק לגיליון הזה, שאר ההדפסות נשארות לאורך.
  */
-export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRound[] }) {
+export function PickingSheet({
+  date,
+  rounds,
+  spec,
+  filterLabel = null,
+}: {
+  date: string;
+  rounds: PickingRound[];
+  spec: PageSpec;
+  filterLabel?: string | null | undefined;
+}) {
+  const grid = cubeGrid(spec);
   const categoryOrder = catalogCategories().map((c) => c.name);
   const pages: PickingPage[] = rounds.flatMap((round): PickingPage[] => {
     const main = pickingByCustomer(round.products.filter((p) => p.department !== "cakes"));
     const cakes = pickingByCustomer(round.products.filter((p) => p.department === "cakes"));
     const parts = [
-      ...groupSimilarCustomers(main, categoryOrder).map((group, i) => ({
+      ...groupSimilarCustomers(main, categoryOrder, grid).map((group, i) => ({
         key: `${round.round}-${i}`,
         title: group.label,
         customers: group.customers,
       })),
-      ...paginateCustomers(cakes).map((customers, i) => ({
+      ...paginateCustomers(cakes, grid).map((customers, i) => ({
         key: `${round.round}-cakes-${i}`,
         title: departmentLabel("cakes"),
         customers,
       })),
     ];
-    // דף מודפס לכל 3 טורים — בדרך כלל דף אחד לקבוצה.
+    // דף מודפס לכל מלוא הטורים — בדרך כלל דף אחד לקבוצה.
     const printed = parts.flatMap((part) =>
-      columnPages(layoutColumns(part.customers)).map((columns, i) => ({
+      columnPages(layoutColumns(part.customers, grid), grid.columns).map((columns, i) => ({
         key: `${part.key}-${i}`,
         title: part.title,
         columns,
@@ -80,45 +89,32 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
   });
 
   return (
-    <div
-      className="picking-sheet hidden print:block print:bg-white"
-      dir="rtl"
-      style={{ backgroundColor: "#fff" }}
-    >
+    <ReportSheet spec={spec}>
       {pages.map((page) => {
         const pieces = page.columns.flat();
-        const customersCount = new Set(pieces.map((piece) => piece.customer.key)).size;
+        const customersCount = new Set(pieces.map((piece) => piece.block.key)).size;
         const linesCount = pieces.reduce((sum, piece) => sum + piece.items.length, 0);
         return (
           <ReportPage key={page.key}>
-            <div className="mb-2 flex items-center justify-between gap-3 border-b-2 border-black pb-1">
-              <div className="flex min-w-0 items-center gap-3">
-                <RoundBadge round={page.round} />
-                <span className="truncate text-[15pt] font-bold">
-                  דף ליקוט להעמסה — {page.title}
-                </span>
-                <span className="text-[12pt] font-bold whitespace-nowrap">
-                  {formatWeekday(date)}, {formatDate(date)}
-                </span>
-              </div>
-              <div className="flex items-center gap-3.5 text-[11pt] whitespace-nowrap">
-                <span>
-                  {customersCount} לקוחות · {linesCount} שורות
-                </span>
-                <span className="font-bold">
-                  דף {page.index} מתוך {page.count}
-                </span>
+            <PickingPageHeader
+              round={page.round}
+              title={`דף ליקוט להעמסה — ${page.title}`}
+              date={date}
+              filterLabel={filterLabel}
+              counts={`${customersCount} לקוחות · ${linesCount} שורות`}
+              index={page.index}
+              count={page.count}
+              extra={
                 <span className="flex items-center gap-1">
                   <CheckBox /> = הוכן
                 </span>
-              </div>
-            </div>
-
-            <CustomerColumns columns={page.columns} />
+              }
+            />
+            <CustomerColumns columns={page.columns} perPage={grid.columns} />
           </ReportPage>
         );
       })}
-    </div>
+    </ReportSheet>
   );
 }
 
@@ -127,10 +123,13 @@ export function PickingSheet({ date, rounds }: { date: string; rounds: PickingRo
  * לכל לקוח (לפי קוד): בראשה הלקוח והערת ההזמנה, ומתחתיה כל קטגוריה שהזמין ממנה עם המוצרים
  * והכמויות שלו. לקוח שממשיך מהטור הקודם — שוב הכותרת, עם "המשך".
  */
-function CustomerColumns({ columns }: { columns: ColumnPiece[][] }) {
+function CustomerColumns({ columns, perPage }: { columns: ColumnPiece[][]; perPage: number }) {
   const cell = "overflow-hidden px-1 text-[14pt] leading-[1.25] text-ellipsis whitespace-nowrap";
   return (
-    <div className="grid grid-cols-3 items-start gap-4">
+    <div
+      className="grid items-start gap-4"
+      style={{ gridTemplateColumns: `repeat(${perPage}, minmax(0, 1fr))` }}
+    >
       {columns.map((column, c) => (
         <div
           key={c}
@@ -139,7 +138,7 @@ function CustomerColumns({ columns }: { columns: ColumnPiece[][] }) {
             c > 0 ? { borderInlineStart: "1px solid #ccc", paddingInlineStart: "8px" } : undefined
           }
         >
-          {column.map(({ customer, items, continued }) => {
+          {column.map(({ block: customer, items, continued }) => {
             const categories = new Map<string, PickingCustomerItem[]>();
             for (const item of items) {
               categories.set(item.categoryName, [
@@ -219,8 +218,4 @@ function CustomerColumns({ columns }: { columns: ColumnPiece[][] }) {
       ))}
     </div>
   );
-}
-
-function CheckBox() {
-  return <span className="inline-block size-[12px] border-[1.5px] border-black align-[-1px]" />;
 }

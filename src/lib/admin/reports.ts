@@ -148,6 +148,104 @@ export function buildDistributionReport(views: AdminOrderView[]): DistributionGr
   });
 }
 
+/** לקוח בדף הליקוט: לקוח + סניף — סניף הוא ארגז נפרד (החלטה 25). */
+export function pickingCustomerKey(view: AdminOrderView): string {
+  return `${view.order.customerId}|${view.order.branch?.id ?? ""}`;
+}
+
+/** שם הקטגוריה של כל מוצר בקטלוג, והסדר שלו בקטלוג. מוצר שנמחק אחרי שהוזמן — אין לו (ראו OTHER). */
+function catalogIndex(): Map<string, { index: number; categoryName: string }> {
+  const catalogOrder = new Map<string, { index: number; categoryName: string }>();
+  let index = 0;
+  for (const category of catalogCategories()) {
+    for (const p of category.products) catalogOrder.set(p.id, { index: index++, categoryName: category.name });
+  }
+  return catalogOrder;
+}
+
+/** הקטגוריה של מוצר שכבר לא בקטלוג. */
+const OTHER_CATEGORY = "אחר";
+
+/** סינון דוח החלוקה (החלטה 40). קבוצה ריקה = הכול. `customers` — מפתחות pickingCustomerKey. */
+export interface ReportFilter {
+  categories: ReadonlySet<string>;
+  customers: ReadonlySet<string>;
+}
+
+/**
+ * הזמנות היום אחרי הסינון: רק הלקוחות שנבחרו, ובכל הזמנה רק שורות מהקטגוריות שנבחרו (הזמנה
+ * שלא נשאר בה כלום יוצאת). הסכום ומספר השורות מחושבים מחדש. שלוש צורות הדוח — במסך ובהדפסה —
+ * נבנות מהתוצאה, כך שכולן מראות בדיוק את אותו דבר.
+ */
+export function filterOrderViews(views: AdminOrderView[], filter: ReportFilter): AdminOrderView[] {
+  if (filter.categories.size === 0 && filter.customers.size === 0) return views;
+  const catalogOrder = catalogIndex();
+  const categoryOf = (productId: string) => catalogOrder.get(productId)?.categoryName ?? OTHER_CATEGORY;
+  return views.flatMap((view) => {
+    if (filter.customers.size > 0 && !filter.customers.has(pickingCustomerKey(view))) return [];
+    const lines =
+      filter.categories.size > 0
+        ? view.order.lines.filter((l) => filter.categories.has(categoryOf(l.productId)))
+        : view.order.lines;
+    if (!lines.some((l) => l.qty > 0)) return [];
+    return [
+      {
+        ...view,
+        order: { ...view.order, lines },
+        itemsCount: lines.length,
+        total: lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0),
+      },
+    ];
+  });
+}
+
+/** הקטגוריות שהוזמנו בהזמנות האלה, בסדר הקטלוג ("אחר" בסוף) — לצ'יפים של הסינון. */
+export function orderedCategories(views: AdminOrderView[]): string[] {
+  const catalogOrder = catalogIndex();
+  const found = new Map<string, number>();
+  for (const view of views) {
+    for (const line of view.order.lines) {
+      if (line.qty <= 0) continue;
+      const entry = catalogOrder.get(line.productId);
+      const name = entry?.categoryName ?? OTHER_CATEGORY;
+      found.set(name, Math.min(found.get(name) ?? Number.MAX_SAFE_INTEGER, entry?.index ?? Number.MAX_SAFE_INTEGER));
+    }
+  }
+  return [...found.entries()].sort((a, b) => a[1] - b[1]).map(([name]) => name);
+}
+
+export interface ReportCustomer {
+  key: string;
+  customerCode: string | null;
+  customerName: string;
+  branchName: string | null;
+}
+
+/** הלקוחות (לקוח + סניף) שהזמינו בהזמנות האלה, לפי קוד — לחלון סינון הלקוחות. */
+export function orderedCustomers(views: AdminOrderView[]): ReportCustomer[] {
+  const customers = new Map<string, ReportCustomer>();
+  for (const view of views) {
+    if (!view.order.lines.some((l) => l.qty > 0)) continue;
+    const key = pickingCustomerKey(view);
+    if (!customers.has(key))
+      customers.set(key, {
+        key,
+        customerCode: view.customerCode,
+        customerName: view.customerName,
+        branchName: view.order.branch?.name ?? null,
+      });
+  }
+  return [...customers.values()].sort(byCustomerCode);
+}
+
+/** שם לקוח קצר לדף צפוף — בלי סיומת "בע״מ", שלא עוזרת לזהות את הארגז. */
+export function shortName(name: string): string {
+  return name
+    .replace(/\s*בע["״]?מ\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** כמות בדף הליקוט: שלם כמו שהוא, משקל עם ספרה אחת אחרי הנקודה ו"ק״ג". */
 export function pickingQty(qty: number, unit: "unit" | "kg"): string {
   const n = Number.isInteger(qty) ? String(qty) : String(Math.round(qty * 10) / 10);
@@ -249,11 +347,7 @@ export interface PickingRound {
  * מוצר שנמחק מהקטלוג אחרי שהוזמן עדיין צריך להיות מועמס — הוא בסוף, תחת "אחר".
  */
 export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
-  const catalogOrder = new Map<string, { index: number; categoryName: string }>();
-  let index = 0;
-  for (const category of catalogCategories()) {
-    for (const p of category.products) catalogOrder.set(p.id, { index: index++, categoryName: category.name });
-  }
+  const catalogOrder = catalogIndex();
   const departmentRank = (id: DepartmentId) => DEPARTMENTS.findIndex((d) => d.id === id);
 
   const byRound = new Map<RoundId, Map<string, PickingProduct>>();
@@ -262,7 +356,7 @@ export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
     const round = view.order.round;
     const products = byRound.get(round) ?? new Map<string, PickingProduct>();
     byRound.set(round, products);
-    const key = `${view.order.customerId}|${view.order.branch?.id ?? ""}`;
+    const key = pickingCustomerKey(view);
     for (const line of view.order.lines) {
       if (line.qty <= 0) continue;
       const catalogProduct = findProduct(line.productId);
@@ -274,7 +368,7 @@ export function buildPickingReport(views: AdminOrderView[]): PickingRound[] {
           sku: line.sku,
           unit: line.unit,
           imageUrl: catalogProduct?.imageUrl,
-          categoryName: catalogOrder.get(line.productId)?.categoryName ?? "אחר",
+          categoryName: catalogOrder.get(line.productId)?.categoryName ?? OTHER_CATEGORY,
           department: catalogProduct?.department ?? "none",
           total: 0,
           lines: [],

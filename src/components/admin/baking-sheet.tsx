@@ -1,5 +1,6 @@
 import { ROUNDS, type RoundId } from "@/data/catalog";
-import { ReportPage, RoundBadge } from "@/components/admin/report-print";
+import { ReportPage, ReportSheet, RoundBadge } from "@/components/admin/report-print";
+import type { PaperSize } from "@/lib/admin/print-page";
 import { isFriday, type DepartmentReport, type ProductionGroup } from "@/lib/admin/reports";
 import { formatDate, formatWeekday } from "@/lib/format";
 
@@ -20,16 +21,18 @@ const qty = (n: number | undefined) =>
  * גיליון "דוח ייצור" להדפסה / שמירה כ-PDF — דף נפרד לכל מחלקה (PRD §4.10), כדי לחלק לכל מחלקה
  * רק את הדפים שלה. יום רגיל: דף אחד למחלקה עם עמודה לכל סבב. שישי: דף לכל סבב בכל מחלקה, כי
  * סבב ראשון נאפה בחמישי בלילה וסבב שני בשישי בבוקר. בדף של סבב יחיד הסבב בולט בכותרת; בכל דף
- * תיבת הערות ריקה בתחתית (החלטה 32). פונט 14pt.
+ * תיבת הערות ריקה בתחתית (החלטה 32). פונט 14pt. לאורך, ב-A3 או A4 (החלטה 40).
  */
 export function BakingSheet({
   date,
   reports,
   round,
+  paper,
 }: {
   date: string;
   reports: DepartmentReport[];
   round: RoundFilter;
+  paper: PaperSize;
 }) {
   const pages: SheetPage[] = reports.flatMap((report): SheetPage[] => {
     if (round !== "all") {
@@ -57,11 +60,7 @@ export function BakingSheet({
   const cell = "border border-black px-2 py-1 text-center text-[14pt] tabular-nums";
 
   return (
-    <div
-      className="baking-sheet hidden print:block print:bg-white"
-      dir="rtl"
-      style={{ backgroundColor: "#fff" }}
-    >
+    <ReportSheet spec={{ paper, landscape: false }}>
       {pages.map((page) => {
         const columns = page.round === "all" ? ROUNDS.length + 1 : 1;
         const rowsCount = page.groups.reduce((sum, g) => sum + g.rows.length, 0);
@@ -162,6 +161,6 @@ export function BakingSheet({
           </ReportPage>
         );
       })}
-    </div>
+    </ReportSheet>
   );
 }

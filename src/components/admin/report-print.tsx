@@ -1,18 +1,33 @@
 import type { ReactNode } from "react";
 import { roundLabel, type RoundId } from "@/data/catalog";
+import { sheetClasses, type PageSpec } from "@/lib/admin/print-page";
+import { formatDate, formatWeekday } from "@/lib/format";
 
 /**
- * רכיבים משותפים לגיליונות ההדפסה (PRD §4.10–4.11, החלטה 32): דף בגובה דף מודפס עם תיבת הערות
- * בתחתית, ותווית סבב בולטת לכותרת.
+ * רכיבים משותפים לגיליונות ההדפסה (PRD §4.10–4.11, החלטות 32, 40): הגיליון עצמו בגודל הדף
+ * שנבחר, דף בגובה דף מודפס עם תיבת הערות בתחתית, ותווית סבב בולטת לכותרת.
  */
+
+/** גיליון דוח: מוצג רק בהדפסה, בגודל ובכיוון של `spec` (styles.css בוחר את @page לפי המחלקות). */
+export function ReportSheet({ spec, children }: { spec: PageSpec; children: ReactNode }) {
+  return (
+    <div
+      className={`report-sheet hidden print:block print:bg-white ${sheetClasses(spec)}`}
+      dir="rtl"
+      style={{ backgroundColor: "#fff" }}
+    >
+      {children}
+    </div>
+  );
+}
 
 /**
  * דף אחד בגיליון: התוכן למעלה, ותיבת "הערות" ריקה בתחתית הדף לכתיבה ביד. הגובה המינימלי
  * (`.report-page` ב-styles.css) הוא גובה הדף המודפס — כך שהתיבה נדחפת לתחתית; אם התוכן גולש
  * לדף נוסף, התיבה יוצאת בסוף התוכן.
  * `keepNotesWithContent` — בטבלה (דוח הייצור): לא להשאיר את התיבה לבד בדף, אלא להעביר איתה את
- * השורות האחרונות. לא בדף הליקוט: שם הטורים הם בלוק אחד, והדפדפן היה מעביר את כולם לדף הבא
- * ומשאיר את הכותרת לבד.
+ * השורות האחרונות. לא בדפי הליקוט: שם התוכן מחולק לדפים מראש, והדפדפן היה מעביר את כולו לדף
+ * הבא ומשאיר את הכותרת לבד.
  */
 export function ReportPage({
   children,
@@ -52,4 +67,60 @@ export function RoundBadge({ round }: { round: RoundId }) {
       {roundLabel(round)}
     </span>
   );
+}
+
+/**
+ * כותרת דף בדפי הליקוט: הסבב, מה בדף, התאריך והסינון (אם יש — שלא יחשבו שזה כל היום), ובצד
+ * השני המונים, "דף X מתוך Y" ו-`extra`.
+ */
+export function PickingPageHeader({
+  round,
+  title,
+  date,
+  filterLabel,
+  counts,
+  index,
+  count,
+  extra,
+}: {
+  round: RoundId;
+  title: string;
+  date: string;
+  filterLabel: string | null;
+  counts: string;
+  index: number;
+  count: number;
+  extra?: ReactNode | undefined;
+}) {
+  return (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-3 border-b-2 border-black pb-1">
+        <div className="flex min-w-0 items-center gap-3">
+          <RoundBadge round={round} />
+          <span className="truncate text-[15pt] font-bold">{title}</span>
+          <span className="text-[12pt] font-bold whitespace-nowrap">
+            {formatWeekday(date)}, {formatDate(date)}
+          </span>
+        </div>
+        <div className="flex items-center gap-3.5 text-[11pt] whitespace-nowrap">
+          <span>{counts}</span>
+          <span className="font-bold">
+            דף {index} מתוך {count}
+          </span>
+          {extra}
+        </div>
+      </div>
+      {/* שורה משלה, עד 2 שורות — מה נבחר במלואו. הגובה שמור בחישוב הדף (FILTER_LINE_MM). */}
+      {filterLabel ? (
+        <div className="mb-2 line-clamp-2 border-[1.5px] border-black px-1.5 text-[11pt] leading-[1.25] font-bold">
+          סינון: {filterLabel}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** ☐ לסימון מה שהוכן. */
+export function CheckBox() {
+  return <span className="inline-block size-[12px] border-[1.5px] border-black align-[-1px]" />;
 }

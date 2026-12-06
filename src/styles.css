@@ -180,22 +180,17 @@
     --report-page-height: 276mm;
   }
 
-  body:has(.picking-sheet) {
-    --report-page-height: 189mm;
-  }
-
   .report-page {
     min-height: var(--report-page-height) !important;
   }
 
-  .baking-sheet,
-  .picking-sheet,
+  .report-sheet,
   .order-sheet {
     break-after: avoid-page;
     page-break-after: avoid;
   }
 
-  .baking-sheet table {
+  .report-sheet table {
     page-break-after: avoid;
   }
 
@@ -206,31 +201,61 @@
     margin: 10mm;
   }
 
-  /* דף הליקוט מודפס לרוחב (3 טורים של קוביות לקוח), בשוליים של 10 מ״מ — מדפסת לא מדפיסה עד
-     קצה הנייר, ובשוליים של 6 מ״מ הטור השמאלי נחתך (2026-12-02) — עמוד בשם משלו, כדי
-     ששאר ההדפסות יישארו לאורך. על כל ה-body (כשהגיליון מוצג) ולא רק על הגיליון: מעבר מעמוד
-     בשם לעמוד הרגיל מוסיף בסוף דף ריק לאורך. */
-  body:has(.picking-sheet) {
-    page: picking;
+  /* גודל הדף של גיליון דוח (החלטה 40): A3 או A4, לאורך או לרוחב — לפי המחלקות שהגיליון מקבל
+     (sheetClasses ב-print-page.ts, שמחשב לפי אותם גדלים כמה נכנס בדף). עמוד בשם משלו לכל
+     שילוב, על כל ה-body (כשהגיליון מוצג) ולא רק על הגיליון: מעבר מעמוד בשם לעמוד הרגיל מוסיף
+     בסוף דף ריק. שוליים של 10 מ״מ — מדפסת לא מדפיסה עד קצה הנייר, ובשוליים של 6 מ״מ הטור
+     השמאלי נחתך (2026-12-02). */
+  body:has(.report-sheet.print-a4.print-portrait) {
+    page: report-a4;
+    --report-page-height: 276mm;
   }
 
-  /* כותרות הקטגוריה בדוחות הן פס כהה עם טקסט לבן. בלי זה, כשבהגדרות ההדפסה "גרפיקת רקע" כבויה
-     (ברירת המחדל בהרבה דפדפנים), הרקע נעלם והכותרת יוצאת לבן על לבן. */
-  .baking-sheet,
-  .picking-sheet {
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+  body:has(.report-sheet.print-a4.print-landscape) {
+    page: report-a4-landscape;
+    --report-page-height: 189mm;
   }
 
-  @page picking {
+  body:has(.report-sheet.print-a3.print-portrait) {
+    page: report-a3;
+    --report-page-height: 399mm;
+  }
+
+  body:has(.report-sheet.print-a3.print-landscape) {
+    page: report-a3-landscape;
+    --report-page-height: 276mm;
+  }
+
+  @page report-a4 {
+    size: A4;
+    margin: 10mm;
+  }
+
+  @page report-a4-landscape {
     size: A4 landscape;
     margin: 10mm;
   }
 
+  @page report-a3 {
+    size: A3;
+    margin: 10mm;
+  }
+
+  @page report-a3-landscape {
+    size: A3 landscape;
+    margin: 10mm;
+  }
+
+  /* כותרות הקטגוריה בדוחות הן פס כהה עם טקסט לבן. בלי זה, כשבהגדרות ההדפסה "גרפיקת רקע" כבויה
+     (ברירת המחדל בהרבה דפדפנים), הרקע נעלם והכותרת יוצאת לבן על לבן. */
+  .report-sheet {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
   /* גיליונות ההדפסה מוצגים כבלוק רגיל — position: fixed גורם לדפדפן
      לשכפל את התוכן בכל עמוד מודפס. */
-  .baking-sheet,
-  .picking-sheet,
+  .report-sheet,
   .order-sheet {
     position: static !important;
     inset: auto !important;

@@ -11,6 +11,7 @@ import { FilterChips } from "@/components/app/tabs";
 import { DEPARTMENTS, ROUNDS, roundLabel, type DepartmentId, type RoundId } from "@/data/catalog";
 import { useAdminOrdersForDateWithRecurring } from "@/hooks/use-recurring";
 import { tomorrowIso } from "@/lib/admin/dates";
+import { DEFAULT_PAPER, PAPER_CHIPS, type PaperSize } from "@/lib/admin/print-page";
 import { buildDepartmentReports, isFriday, type ProductionGroup } from "@/lib/admin/reports";
 import { formatDate, formatQty, formatWeekday, unitLabel } from "@/lib/format";
 
@@ -40,6 +41,7 @@ function ProductionReportPage() {
   const [date, setDate] = useState(() => tomorrowIso());
   const [round, setRound] = useState<RoundFilter>("all");
   const [department, setDepartment] = useState<DepartmentFilter>("all");
+  const [paper, setPaper] = useState<PaperSize>(DEFAULT_PAPER);
 
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
   const hydrated = !isLoading;
@@ -59,7 +61,7 @@ function ProductionReportPage() {
 
   return (
     <AdminShell>
-      <BakingSheet date={date} reports={reports} round={round} />
+      <BakingSheet date={date} reports={reports} round={round} paper={paper} />
       <Section className="pt-6 pb-10 print:hidden">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="text-[19px] font-bold text-heading">דוח ייצור ואפייה</h1>
@@ -85,6 +87,9 @@ function ProductionReportPage() {
         </div>
         <div className="mt-2 print:hidden">
           <FilterChips<DepartmentFilter> chips={DEPARTMENT_CHIPS} value={department} onChange={setDepartment} />
+        </div>
+        <div className="mt-2 print:hidden">
+          <FilterChips<PaperSize> chips={PAPER_CHIPS} value={paper} onChange={setPaper} />
         </div>
         {isFriday(date) && round === "all" ? (
           <div className="mt-2 px-1 text-[11.5px] text-muted-foreground">
