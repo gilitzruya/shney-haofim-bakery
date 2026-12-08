@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/api/client";
 import type { RoundId, Unit } from "@/data/catalog";
 import { useAdminOrdersForDate, type AdminOrderView, type CartLineInput } from "@/hooks/use-orders";
+import { israelTodayIso } from "@/lib/cutoff";
 
 export type RecurringStatus = "active" | "paused" | "cancelled";
 
@@ -250,7 +251,40 @@ export function useResumeRecurring() {
 
 export function useCancelRecurring() {
   const setStatus = useSetRecurringStatus();
-  return { mutate: (id: string) => setStatus.mutate({ id, status: "cancelled" }) };
+  return {
+    mutateAsync: (id: string) => setStatus.mutateAsync({ id, status: "cancelled" }),
+    isPending: setStatus.isPending,
+  };
+}
+
+export interface OpenRecurringDelivery {
+  orderId: string;
+  number: number;
+  date: string;
+}
+
+/** הזמנות מאושרות מהיום והלאה שכבר נוצרו מהתבנית — ביטול התבנית לא מבטל אותן (PRD §2.4).
+ * ל-RLS: הלקוח רואה רק את שלו. */
+export function useOpenRecurringDeliveries(recurringId: string | undefined) {
+  const query = useQuery({
+    queryKey: ["orders", "admin", "open-by-recurring", recurringId ?? ""] as const,
+    enabled: !!recurringId,
+    queryFn: async (): Promise<OpenRecurringDelivery[]> => {
+      const { data, error } = await supabase
+        .from("orders")
+        .select("id, number, delivery_date")
+        .eq("recurring_id", recurringId as string)
+        .eq("status", "approved")
+        .gte("delivery_date", israelTodayIso())
+        .order("delivery_date", { ascending: true });
+      if (error) throw error;
+      return (data ?? []).flatMap((row) =>
+        row.delivery_date ? [{ orderId: row.id, number: row.number, date: row.delivery_date }] : [],
+      );
+    },
+  });
+  // isFetching ולא isLoading: תשובה ישנה מה-cache עלולה לפספס הזמנה שנוצרה בינתיים.
+  return { deliveries: query.data ?? [], isChecking: query.isFetching, error: query.error };
 }
 
 /* --- virtual occurrences (admin) --- */
@@ -419,6 +453,7 @@ export interface MaterializePatch {
 
 /** הופכת מופע וירטואלי לרשומת `orders` אמיתית (PRD §4.1-4.3). */
 export function useMaterializeRecurringOccurrence() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateRecurring();
   return useMutation({
     mutationFn: async ({
@@ -445,6 +480,9 @@ export function useMaterializeRecurringOccurrence() {
       if (error) throw error;
       return data as string;
     },
-    onSuccess: () => invalidate(),
+    onSuccess: () => {
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["orders", "admin"] });
+    },
   });
 }

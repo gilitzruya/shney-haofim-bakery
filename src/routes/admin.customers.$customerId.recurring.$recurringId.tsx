@@ -3,18 +3,8 @@ import { Info, Plus, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-
 import { AdminShell } from "@/components/admin/admin-shell";
+import { CancelRecurringDialog } from "@/components/admin/cancel-recurring-dialog";
 import { OrderLinesEditor, RoundPicker } from "@/components/admin/order-lines-editor";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
@@ -37,7 +27,6 @@ import {
   type Customer,
 } from "@/hooks/use-customers";
 import {
-  useCancelRecurring,
   usePauseRecurring,
   useRecurring,
   useResumeRecurring,
@@ -99,7 +88,6 @@ function RecurringEditor({ customer, rec }: { customer: Customer; rec: Recurring
   const updateLines = useUpdateRecurringLines();
   const pauseRecurring = usePauseRecurring();
   const resumeRecurring = useResumeRecurring();
-  const cancelRecurring = useCancelRecurring();
 
   const [name, setName] = useState(rec.name);
   const [weekdays, setWeekdays] = useState<number[]>(rec.weekdays);
@@ -314,28 +302,12 @@ function RecurringEditor({ customer, rec }: { customer: Customer; rec: Recurring
         )}
       </Section>
 
-      <AlertDialog open={cancelling} onOpenChange={setCancelling}>
-        <AlertDialogContent dir="rtl" className="text-right">
-          <AlertDialogHeader>
-            <AlertDialogTitle>לבטל את ההזמנה הקבועה?</AlertDialogTitle>
-            <AlertDialogDescription>
-              ההזמנה תפסיק להישלח בימי האספקה שנבחרו. אספקות שכבר ננעלו נשארות במסך ההזמנות.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 sm:justify-start">
-            <AlertDialogCancel>השארה</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                cancelRecurring.mutate(rec.id);
-                toast.success("ההזמנה הקבועה בוטלה");
-                backToCustomer();
-              }}
-            >
-              ביטול ההזמנה הקבועה
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <CancelRecurringDialog
+        customer={customer}
+        target={cancelling ? rec : null}
+        onClose={() => setCancelling(false)}
+        onCancelled={backToCustomer}
+      />
 
       {cancelled ? null : (
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">

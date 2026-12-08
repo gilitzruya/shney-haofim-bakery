@@ -22,7 +22,7 @@ import { FormField, TextArea } from "@/components/app/form-controls";
 import { ProductPlaceholder, QuantityStepper } from "@/components/app/product-card";
 import { StatusChip } from "@/components/app/status-chip";
 import { findProduct, roundLabel } from "@/data/catalog";
-import { useAdminOrderView, useAdminUpdateOrderLines, useCancelOrder, useRestoreOrder, orderDate, type CartLineInput } from "@/hooks/use-orders";
+import { useAdminOrderView, useAdminUpdateOrderLines, useCancelOrder, useRestoreOrder, orderDate, type AdminOrderView, type CartLineInput } from "@/hooks/use-orders";
 import { useCustomerPriceMap } from "@/hooks/use-customers";
 import {
   useAdminOrdersForDateWithRecurring,
@@ -34,6 +34,7 @@ import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
 import { deliveryNoteProblem, latestIssuedDeliveryNote } from "@/lib/admin/accounting";
 import { priceFor } from "@/lib/admin/pricing";
+import { errorMessage } from "@/lib/error-message";
 import { clampQty, formatLongDate, formatPhone, formatPrice, formatQty, orderNumberLabel } from "@/lib/format";
 
 export const Route = createFileRoute("/admin/orders/$orderId")({
@@ -57,15 +58,16 @@ function AdminOrderDetailPage() {
   return <RealOrderDetailPage orderId={orderId} />;
 }
 
-/** מופע וירטואלי של הזמנה קבועה (עוד לא מומש) — תצוגה מצומצמת, קריאה בלבד. עריכה/ביטול
- * ממששים אותו קודם לרשומת `orders` אמיתית (PRD §4.2-4.3) ואז מפנים לדף הרגיל, שמטפל
- * מכאן בכל עריכה/ביטול בדיוק כמו בכל הזמנה אחרת — בלי לשכפל את ה-UI של שלב 3. */
+/** מופע של הזמנה קבועה לתאריך שעוד לא ננעל — אותו מסך כמו הזמנה רגילה, אבל צפייה וכניסה
+ * לעריכה לא יוצרות כלום. רשומת `orders` נוצרת רק בשמירת שינוי, באישור ביטול או בהפקת תעודה
+ * (PRD החלטה 41), ואז עוברים לכתובת של ההזמנה האמיתית. */
 function VirtualOccurrenceDetailPage({ recurringId, date }: { recurringId: string; date: string }) {
-  const navigate = useNavigate();
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
-  const view = views.find((v) => v.isVirtual && v.order.recurringId === recurringId);
   const materialize = useMaterializeRecurringOccurrence();
-  const [opening, setOpening] = useState(false);
+  // המופע נעלם מהרשימה ברגע המימוש — מחזיקים אותו על המסך עד שהפעולה מסתיימת.
+  const [inProgress, setInProgress] = useState<AdminOrderView | null>(null);
+  // בלי סינון isVirtual: אם מועד הסגירה עבר באמצע עריכה, ממשיכים על ההזמנה שנוצרה בלי לאבד אותה.
+  const view = inProgress ?? views.find((v) => v.order.recurringId === recurringId);
 
   if (!view) {
     return (
@@ -80,116 +82,17 @@ function VirtualOccurrenceDetailPage({ recurringId, date }: { recurringId: strin
     );
   }
 
-  const { order } = view;
-  const total = order.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
-
-  const openForEditing = async () => {
-    if (opening) return;
-    setOpening(true);
+  const realize = async () => {
+    setInProgress(view);
     try {
-      const realOrderId = await materialize.mutateAsync({ recurringId, date });
-      navigate({ to: "/admin/orders/$orderId", params: { orderId: realOrderId }, replace: true });
-    } finally {
-      setOpening(false);
+      return await materialize.mutateAsync({ recurringId, date });
+    } catch (err) {
+      setInProgress(null);
+      throw err;
     }
   };
 
-  return (
-    <AdminShell>
-      <Section className="pt-4 pb-28">
-        <OrdersTitleBar title={view.customerName} date={date} />
-
-        <div className="mb-3 flex items-start gap-1.5 rounded-[10px] bg-card-muted px-3 py-2.5 text-[12px] font-semibold text-muted-foreground">
-          <Info className="mt-px size-3.5 shrink-0 text-primary" />
-          <span>זו הזמנה קבועה שטרם מומשה — נעילה/עריכה/ביטול יקרו רק אחרי פתיחה לעריכה.</span>
-        </div>
-
-        <Card>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[14.5px] font-bold text-heading">{formatLongDate(order.date!)}</span>
-            <Link
-              to="/admin/customers/$customerId/recurring/$recurringId"
-              params={{ customerId: order.customerId, recurringId }}
-              className="rounded-full bg-card-muted px-3 py-[3px] text-[10.5px] font-bold text-muted-foreground"
-            >
-              קבועה
-            </Link>
-          </div>
-          <div className="mt-1.5 text-[12px] text-muted-foreground">
-            {roundLabel(order.round)} · {order.lines.length} פריטים
-            {order.branch ? ` · סניף ${order.branch.name}` : null}
-          </div>
-          <div className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3 text-[12px] text-muted-foreground">
-            {(order.branch?.address ?? view.customerAddress) ? (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="size-3.5 shrink-0" />
-                {order.branch?.address ?? view.customerAddress}
-              </span>
-            ) : null}
-            {view.customerPhone ? (
-              <span className="flex items-center gap-1.5">
-                <Phone className="size-3.5 shrink-0" />
-                {formatPhone(view.customerPhone)}
-              </span>
-            ) : null}
-          </div>
-        </Card>
-
-        {order.note ? (
-          <Card className="mt-3 bg-card-muted">
-            <div className="text-[11.5px] font-semibold text-muted-foreground">הערה למאפייה</div>
-            <div className="mt-1 text-[13px] text-foreground">{order.note}</div>
-          </Card>
-        ) : null}
-
-        <h2 className="mt-4 mb-2 text-[15px] font-bold text-heading">מוצרים בהזמנה</h2>
-        <div className="flex flex-col gap-2">
-          {order.lines.map((line) => {
-            const imageUrl = findProduct(line.productId)?.imageUrl;
-            return (
-              <Card key={line.productId} className="flex items-center gap-2.5">
-                {imageUrl ? (
-                  <img
-                    src={imageUrl}
-                    alt={line.productName}
-                    loading="lazy"
-                    className="aspect-square size-[56px] shrink-0 rounded-[10px] object-contain"
-                  />
-                ) : (
-                  <ProductPlaceholder className="size-[56px]" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[15px] font-bold text-foreground">{line.productName}</div>
-                  <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                    {formatQty(line.qty, line.unit)} × {formatPrice(line.unitPrice)} ={" "}
-                    <span className="font-semibold text-foreground">{formatPrice(line.unitPrice * line.qty)}</span>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-
-        <Card className="mt-3 bg-card-muted">
-          <div className="flex items-center justify-between">
-            <span className="text-[13.5px] font-bold text-foreground">
-              סה״כ <span className="text-[11px] font-normal text-muted-foreground">(לפני מע״מ)</span>
-            </span>
-            <span className="text-[19px] font-bold text-heading">{formatPrice(total)}</span>
-          </div>
-        </Card>
-      </Section>
-
-      <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-        <div className="mx-auto max-w-5xl">
-          <Button size="lg" className="w-full" loading={opening} onClick={() => void openForEditing()}>
-            <Pencil className="size-4" />
-            פתיחת ההזמנה לעריכה / ביטול
-          </Button>
-        </div>
-      </div>
-    </AdminShell>
-  );
+  return <OrderDetail view={view} realize={realize} />;
 }
 
 /** כותרת עם חץ חזרה לרשימת ההזמנות — לתאריך של ההזמנה, ולא ל"מחר" (ברירת המחדל של הרשימה). */
@@ -204,14 +107,33 @@ function OrdersTitleBar({ title, date }: { title: string; date: string | null })
 }
 
 function RealOrderDetailPage({ orderId }: { orderId: string }) {
-  const { view } = useAdminOrderView(orderId);
+  const { view, isLoading } = useAdminOrderView(orderId);
+
+  if (!view) {
+    return (
+      <AdminShell>
+        <Section className="pt-4 pb-10">
+          <OrdersTitleBar title="פירוט הזמנה" date={null} />
+          {isLoading ? null : (
+            <EmptyState title="ההזמנה לא נמצאה" description="ייתכן שההזמנה נמחקה או שהקישור אינו תקין." />
+          )}
+        </Section>
+      </AdminShell>
+    );
+  }
+
+  return <OrderDetail view={view} />;
+}
+
+/** `realize` — רק למופע של הזמנה קבועה: יוצר ממנו הזמנה אמיתית ומחזיר את המזהה שלה. */
+function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() => Promise<string>) | undefined }) {
+  const navigate = useNavigate();
   const { documents } = useDocuments();
   const issueDocuments = useIssueDocuments();
   const updateLines = useAdminUpdateOrderLines();
   const cancelOrder = useCancelOrder();
   const restoreOrder = useRestoreOrder();
-  const priceMap = useCustomerPriceMap(view?.order.customerId);
-  const [issuing, setIssuing] = useState(false);
+  const priceMap = useCustomerPriceMap(view.order.customerId);
   const [editing, setEditing] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [note, setNote] = useState("");
@@ -219,29 +141,41 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
   const [confirmIssue, setConfirmIssue] = useState(false);
-
-  const doc = documents.find((d) => d.orderId === orderId && d.type === "delivery_note");
-  const issuedDoc = latestIssuedDeliveryNote(documents, orderId);
-
-  if (!view) {
-    return (
-      <AdminShell>
-        <Section className="pt-4 pb-10">
-          <OrdersTitleBar title="פירוט הזמנה" date={null} />
-          <EmptyState title="ההזמנה לא נמצאה" description="ייתכן שההזמנה נמחקה או שהקישור אינו תקין." />
-        </Section>
-      </AdminShell>
-    );
-  }
+  const [working, setWorking] = useState(false);
 
   const { order } = view;
+  const orderId = order.id;
+  const isVirtual = view.isVirtual === true;
+  const doc = documents.find((d) => d.orderId === orderId && d.type === "delivery_note");
+  const issuedDoc = latestIssuedDeliveryNote(documents, orderId);
   const isCancelled = order.status === "cancelled";
 
+  /** מריץ פעולה על ההזמנה האמיתית. במופע קבוע ההזמנה נוצרת כאן, ובסוף עוברים אליה — גם אם
+   * הפעולה עצמה נכשלה, כדי שיראו מה נוצר ויוכלו לנסות שוב. */
+  const runOnOrder = async (action: (id: string) => Promise<void>, failure: string) => {
+    if (working) return;
+    setWorking(true);
+    let realId: string | null = null;
+    try {
+      realId = realize ? await realize() : orderId;
+      await action(realId);
+    } catch (err) {
+      toast.error(errorMessage(err, failure));
+    } finally {
+      setWorking(false);
+      if (realize && realId) {
+        void navigate({ to: "/admin/orders/$orderId", params: { orderId: realId }, replace: true });
+      }
+    }
+  };
+
   const doCancel = () => {
-    cancelOrder.mutate(order.id);
-    setEditing(false);
     setConfirmCancel(false);
-    toast.success("ההזמנה בוטלה. הלקוח יראה את הביטול");
+    void runOnOrder(async (id) => {
+      await cancelOrder.mutateAsync(id);
+      setEditing(false);
+      toast.success("ההזמנה בוטלה. הלקוח יראה את הביטול");
+    }, "ביטול ההזמנה נכשל");
   };
 
   const doRestore = () => {
@@ -311,20 +245,28 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
   };
 
   const save = () => {
-    updateLines.mutate(
-      { orderId: order.id, lines: currentLines, ...(noteChanged ? { note: note.trim() } : {}) },
-      {
-        onSuccess: () => {
-          setEditing(false);
-          setConfirmSave(false);
-          toast.success("ההזמנה עודכנה. הלקוח יראה את השינוי");
-        },
-        onError: () => toast.error("שמירת השינויים נכשלה"),
-      },
-    );
+    setConfirmSave(false);
+    void runOnOrder(async (id) => {
+      await updateLines.mutateAsync({
+        orderId: id,
+        lines: currentLines,
+        ...(noteChanged ? { note: note.trim() } : {}),
+      });
+      setEditing(false);
+      toast.success("ההזמנה עודכנה. הלקוח יראה את השינוי");
+    }, "שמירת השינויים נכשלה");
   };
 
-  const promptSave = () => setConfirmSave(true);
+  const promptSave = () => {
+    const { added, removed, changed } = saveSummary();
+    // מופע קבוע בלי שינוי — לא מנתקים אותו מההזמנה הקבועה.
+    if (isVirtual && !noteChanged && added.length + removed.length + changed.length === 0) {
+      setEditing(false);
+      toast.info("לא היו שינויים לשמור");
+      return;
+    }
+    setConfirmSave(true);
+  };
 
   // התעודה בריווחית משקפת את ההזמנה כפי שהייתה ברגע ההפקה; עריכה/ביטול אחריה דורשים תעודה
   // חדשה, ואת הישנה המנהל מבטל ידנית בריווחית (PRD החלטה 23).
@@ -332,18 +274,13 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
   // אותה בדיקה שהשרת עושה — מוצגת בחלון האישור לפני שנשלח משהו לריווחית.
   const issueProblem = deliveryNoteProblem(view);
 
-  const issue = async () => {
+  const issue = () => {
     setConfirmIssue(false);
-    setIssuing(true);
-    try {
-      const { issued, firstError } = await issueDocuments.mutateAsync({ orderIds: [orderId] });
+    void runOnOrder(async (id) => {
+      const { issued, firstError } = await issueDocuments.mutateAsync({ orderIds: [id] });
       if (issued > 0) toast.success("תעודת המשלוח הופקה בריווחית");
       else toast.error(firstError ?? "הפקת תעודת המשלוח נכשלה");
-    } catch {
-      toast.error("הפקת תעודת המשלוח נכשלה");
-    } finally {
-      setIssuing(false);
-    }
+    }, "הפקת תעודת המשלוח נכשלה");
   };
 
   if (editing && adding) {
@@ -368,17 +305,29 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
       <Section className="pt-4 pb-28">
         <OrdersTitleBar title={view.customerName} date={view.order.date} />
 
+        {isVirtual ? (
+          <div className="mb-3 flex items-start gap-1.5 rounded-[10px] bg-card-muted px-3 py-2.5 text-[12px] font-semibold text-muted-foreground">
+            <Info className="mt-px size-3.5 shrink-0 text-primary" />
+            <span>אספקה צפויה מתוך הזמנה קבועה. שינוי או ביטול כאן חלים רק על התאריך הזה.</span>
+          </div>
+        ) : null}
+
         <Card>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[14.5px] font-bold text-heading">{formatLongDate(orderDate(order))}</span>
-            <StatusChip status={order.status} />
+            {isVirtual ? null : <StatusChip status={order.status} />}
           </div>
           <div className="mt-1.5 text-[12px] text-muted-foreground">
-            <span className="tabular-nums">{orderNumberLabel(order.number)}</span> · {roundLabel(order.round)} ·{" "}
+            {order.number === null ? null : (
+              <>
+                <span className="tabular-nums">{orderNumberLabel(order.number)}</span> ·{" "}
+              </>
+            )}
+            {roundLabel(order.round)} ·{" "}
             {currentLines.length} פריטים
             {order.branch ? ` · סניף ${order.branch.name}` : null}
           </div>
-          {/* הזמנה שמומשה מהזמנה קבועה — קישור חזרה לתבנית (PRD §4). */}
+          {/* הזמנה שמקורה בהזמנה קבועה — קישור חזרה לתבנית (PRD §4). */}
           {order.recurringId ? (
             <Link
               to="/admin/customers/$customerId/recurring/$recurringId"
@@ -435,6 +384,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                 <>
                   <button
                     type="button"
+                    disabled={working}
                     onClick={startEdit}
                     className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary"
                   >
@@ -443,6 +393,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                   </button>
                   <button
                     type="button"
+                    disabled={working}
                     onClick={() => setConfirmCancel(true)}
                     className="inline-flex items-center gap-1 rounded-full border border-destructive bg-destructive-bg px-3 py-1.5 text-[12px] font-bold text-destructive"
                   >
@@ -451,16 +402,18 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                   </button>
                 </>
               )}
-              {/* שכפול לכל הזמנה, גם שהושלמה או בוטלה — נפתח כהזמנה חדשה בשם הלקוח, ממולאת. */}
-              <Link
-                to="/admin/customers/$customerId/new-order"
-                params={{ customerId: order.customerId }}
-                search={{ type: "onetime", copyFrom: order.id }}
-                className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary no-underline"
-              >
-                <Copy className="size-3.5" />
-                שכפול כהזמנה חדשה
-              </Link>
+              {/* שכפול לכל הזמנה, גם שהושלמה או בוטלה (מופע קבוע — אחרי שנוצרה ממנו הזמנה) — נפתח כהזמנה חדשה בשם הלקוח, ממולאת. */}
+              {isVirtual ? null : (
+                <Link
+                  to="/admin/customers/$customerId/new-order"
+                  params={{ customerId: order.customerId }}
+                  search={{ type: "onetime", copyFrom: order.id }}
+                  className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3 py-1.5 text-[12px] font-bold text-primary no-underline"
+                >
+                  <Copy className="size-3.5" />
+                  שכפול כהזמנה חדשה
+                </Link>
+              )}
             </div>
           )}
           <h2 className="text-[15px] font-bold text-heading">מוצרים בהזמנה</h2>
@@ -545,7 +498,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
                 variant="secondary"
                 size="lg"
                 className="w-full md:w-auto"
-                loading={issuing}
+                loading={working}
                 onClick={() => setConfirmIssue(true)}
               >
                 <FileText className="size-4" />
@@ -633,7 +586,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
             <AlertDialogTitle>{issuedDoc ? "להפיק תעודת משלוח חדשה?" : "להפיק תעודת משלוח?"}</AlertDialogTitle>
             <AlertDialogDescription>
               <span className="block">
-                תופק בריווחית תעודה ל{orderNumberLabel(order.number)} של {view.customerName} (קוד{" "}
+                תופק בריווחית תעודה ל{orderNumberLabel(order.number) || "הזמנה"} של {view.customerName} (קוד{" "}
                 {view.customerCode ?? "—"}){order.branch ? `, סניף ${order.branch.name},` : null} לתאריך{" "}
                 {formatLongDate(orderDate(order))}: {view.itemsCount} מוצרים, {formatPrice(view.total)} לפני מע״מ.
               </span>
@@ -647,7 +600,7 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:justify-start">
             <AlertDialogCancel>חזרה</AlertDialogCancel>
-            <AlertDialogAction disabled={!!issueProblem} onClick={() => void issue()}>
+            <AlertDialogAction disabled={!!issueProblem} onClick={issue}>
               {issuedDoc ? "הפקת תעודה חדשה" : "הפקת תעודה"}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -661,6 +614,11 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
             <AlertDialogDescription>
               ההזמנה של {view.customerName} לתאריך {formatLongDate(orderDate(order))} תסומן כמבוטלת ולא תיכלל
               בדוחות. הלקוח יראה את הביטול.
+              {order.recurringId ? (
+                <span className="mt-1.5 block font-semibold text-foreground">
+                  הביטול חל רק על התאריך הזה. כדי להפסיק את כל האספקות יש לבטל את ההזמנה הקבועה עצמה.
+                </span>
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:justify-start">
@@ -673,10 +631,10 @@ function RealOrderDetailPage({ orderId }: { orderId: string }) {
       {editing ? (
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
           <div className="mx-auto flex max-w-5xl gap-2.5">
-            <Button variant="secondary" size="lg" className="font-semibold" onClick={() => setEditing(false)}>
+            <Button variant="secondary" size="lg" className="font-semibold" disabled={working} onClick={() => setEditing(false)}>
               ביטול העריכה
             </Button>
-            <Button size="lg" className="flex-1 md:flex-initial md:w-auto" onClick={promptSave}>
+            <Button size="lg" className="flex-1 md:flex-initial md:w-auto" loading={working} onClick={promptSave}>
               שמירת השינויים
             </Button>
           </div>

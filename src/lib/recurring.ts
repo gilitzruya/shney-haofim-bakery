@@ -17,3 +17,12 @@ export function nextEditableDelivery(rec: Pick<RecurringOrder, "weekdays" | "sta
   if (!first || !isCutoffPassed(first)) return first;
   return nextOccurrence(rec.weekdays, parseDate(first));
 }
+
+/** הזמנות קבועות פעילות נוספות של אותו לקוח ואותו סניף — מוצגות בחלון הביטול, כדי שלא יחשבו
+ * שביטול של אחת עצר את כל האספקות (החלטה 41). */
+export function otherActiveRecurring(all: RecurringOrder[], rec: RecurringOrder): RecurringOrder[] {
+  return all.filter(
+    (r) =>
+      r.id !== rec.id && r.status === "active" && r.customerId === rec.customerId && r.branchId === rec.branchId,
+  );
+}

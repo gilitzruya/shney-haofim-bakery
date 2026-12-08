@@ -11,10 +11,18 @@ import { Chip } from "@/components/app/status-chip";
 import { Modal } from "@/components/app/modal";
 import { findProduct } from "@/data/catalog";
 import { branchName, useMyCustomer, useMyPrices } from "@/hooks/use-customers";
-import { useCancelRecurring, usePauseRecurring, useRecurring, useResumeRecurring } from "@/hooks/use-recurring";
+import {
+  useCancelRecurring,
+  useMyRecurring,
+  useOpenRecurringDeliveries,
+  usePauseRecurring,
+  useRecurring,
+  useResumeRecurring,
+} from "@/hooks/use-recurring";
 import { priceFor } from "@/lib/admin/pricing";
+import { errorMessage } from "@/lib/error-message";
 import { formatDate, formatPrice, formatQty, weekdaysLabel } from "@/lib/format";
-import { nextEditableDelivery, nextRecurringDelivery } from "@/lib/recurring";
+import { nextEditableDelivery, nextRecurringDelivery, otherActiveRecurring } from "@/lib/recurring";
 import { RECURRING_STATUS_LABEL } from "./recurring.index";
 
 export const Route = createFileRoute("/recurring/$recurringId/")({
@@ -39,6 +47,8 @@ function RecurringDetailsPage() {
   const resumeRecurring = useResumeRecurring();
   const cancelRecurring = useCancelRecurring();
   const [cancelling, setCancelling] = useState(false);
+  const { recurring: allRecurring } = useMyRecurring();
+  const { deliveries, isChecking } = useOpenRecurringDeliveries(cancelling ? recurringId : undefined);
 
   if (!rec) {
     return (
@@ -62,6 +72,20 @@ function RecurringDetailsPage() {
   const editableNext = rec.status === "active" ? nextEditableDelivery(rec) : null;
   const nearestLocked = next && editableNext && editableNext !== next;
 
+  const branch = branchName(customer, rec.branchId);
+  const others = otherActiveRecurring(allRecurring, rec);
+
+  const cancel = async () => {
+    try {
+      await cancelRecurring.mutateAsync(rec.id);
+      setCancelling(false);
+      toast.success("ההזמנה הקבועה בוטלה");
+      void navigate({ to: "/recurring" });
+    } catch (err) {
+      toast.error(errorMessage(err, "ביטול ההזמנה הקבועה נכשל"));
+    }
+  };
+
   return (
     <AppShell>
       <AppHeader>
@@ -74,8 +98,8 @@ function RecurringDetailsPage() {
             <Chip tone={rec.status === "active" ? "neutral" : "muted"}>{RECURRING_STATUS_LABEL[rec.status]}</Chip>
           </div>
           <div className="mt-1 text-[12.5px] text-muted-foreground">{weekdaysLabel(rec.weekdays)}</div>
-          {branchName(customer, rec.branchId) ? (
-            <div className="mt-1 text-[12px] text-muted-foreground">סניף {branchName(customer, rec.branchId)}</div>
+          {branch ? (
+            <div className="mt-1 text-[12px] text-muted-foreground">סניף {branch}</div>
           ) : null}
           {rec.startDate ? (
             <div className="mt-1 text-[12px] text-muted-foreground">מתחילה מ־{formatDate(rec.startDate)}</div>
@@ -177,18 +201,27 @@ function RecurringDetailsPage() {
       <Modal
         open={cancelling}
         title="לבטל את ההזמנה הקבועה?"
-        description="ההזמנה תפסיק להישלח למאפייה בימי האספקה שנבחרו."
+        description={`האספקות${branch ? ` לסניף ${branch}` : ""} בימים ${weekdaysLabel(rec.weekdays)} ייפסקו.`}
         confirmLabel="ביטול"
         cancelLabel="השארה"
         destructive
-        onConfirm={() => {
-          cancelRecurring.mutate(rec.id);
-          setCancelling(false);
-          toast.success("ההזמנה הקבועה בוטלה");
-          navigate({ to: "/recurring" });
-        }}
+        loading={isChecking || cancelRecurring.isPending}
+        onConfirm={() => void cancel()}
         onClose={() => setCancelling(false)}
-      />
+      >
+        {others.length ? (
+          <div className="rounded-[10px] bg-destructive-bg px-3 py-2.5 text-[12px] font-semibold text-destructive">
+            שימו לב: {branch ? "לסניף הזה" : "לעסק"} נשארת הזמנה קבועה פעילה לימים{" "}
+            {others.map((r) => weekdaysLabel(r.weekdays)).join(" · ")}. יש לבטל אותה בנפרד.
+          </div>
+        ) : null}
+        {deliveries.length ? (
+          <div className="rounded-[10px] bg-card-muted px-3 py-2.5 text-[12px] font-semibold text-muted-foreground">
+            הזמנות שכבר נקלטו במאפייה יסופקו כרגיל: {deliveries.map((d) => formatDate(d.date)).join(", ")}. לשינוי יש
+            לפנות למאפייה.
+          </div>
+        ) : null}
+      </Modal>
     </AppShell>
   );
 }

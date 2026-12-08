@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { CustomerForm, toFormValues } from "@/components/admin/customer-form";
 import { CustomerInviteModal } from "@/components/admin/customer-invite-modal";
+import { CancelRecurringDialog } from "@/components/admin/cancel-recurring-dialog";
 import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
@@ -42,7 +43,7 @@ import {
   useUpdateContact,
   useUpdateCustomer,
 } from "@/hooks/use-customers";
-import { useCancelRecurring, useCustomerRecurring } from "@/hooks/use-recurring";
+import { useCustomerRecurring, type RecurringOrder } from "@/hooks/use-recurring";
 import { useAdminOrderDrafts, useDeleteAdminOrderDraft, type AdminDraftKind } from "@/hooks/use-admin-drafts";
 import { errorMessage } from "@/lib/error-message";
 import { formatIsraelDayTime, linesCount } from "@/lib/format";
@@ -94,7 +95,7 @@ function CustomerDetailPage() {
   const updateBranch = useUpdateBranch();
   const deactivateBranch = useDeactivateBranch();
   const { recurring } = useCustomerRecurring(customerId);
-  const cancelRecurring = useCancelRecurring();
+  const [recurringToCancel, setRecurringToCancel] = useState<RecurringOrder | null>(null);
   const { drafts } = useAdminOrderDrafts(customerId);
   const deleteDraft = useDeleteAdminOrderDraft();
   const [draftToDelete, setDraftToDelete] = useState<AdminDraftKind | null>(null);
@@ -419,7 +420,7 @@ function CustomerDetailPage() {
                         <button
                           type="button"
                           aria-label="ביטול הזמנה קבועה"
-                          onClick={() => cancelRecurring.mutate(r.id)}
+                          onClick={() => setRecurringToCancel(r)}
                           className="text-muted-foreground"
                         >
                           <Trash2 className="size-4" />
@@ -526,6 +527,12 @@ function CustomerDetailPage() {
         phone={inviteQueue[0]?.phone ?? ""}
         appUrl={appUrl}
         onClose={() => setInviteQueue((q) => q.slice(1))}
+      />
+
+      <CancelRecurringDialog
+        customer={customer}
+        target={recurringToCancel}
+        onClose={() => setRecurringToCancel(null)}
       />
 
       <DeleteDraftDialog
