@@ -62,7 +62,16 @@ function LoginPage() {
     });
     setLoading(false);
     if (error) {
-      toast.error("שליחת הקוד נכשלה — ודאו שהמספר רשום במערכת ונסו שוב.");
+      // מבחינים בין "המספר לא רשום" (otp_disabled, בגלל shouldCreateUser: false) לבין כשל
+      // בשליחת ה-SMS עצמו (Twilio חסם/הגביל — sms_send_failed, over_sms_send_rate_limit).
+      // הודעה אחידה גרמה למנהל לחשוב שהמספר שלו נמחק כש-Twilio בעצם חסם אותו זמנית.
+      if (error.code === "otp_disabled") {
+        toast.error("המספר הזה לא רשום במערכת — פנו למאפייה.");
+      } else if (error.code === "sms_send_failed" || error.code === "over_sms_send_rate_limit") {
+        toast.error("לא הצלחנו לשלוח SMS כרגע — נסו שוב בעוד כמה דקות או פנו למאפייה.");
+      } else {
+        toast.error("שליחת הקוד נכשלה — נסו שוב בעוד כמה דקות.");
+      }
       return;
     }
     setStep("otp");
