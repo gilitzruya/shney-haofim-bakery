@@ -154,11 +154,13 @@ export function pickingCustomerKey(view: AdminOrderView): string {
 }
 
 /** שם הקטגוריה של כל מוצר בקטלוג, והסדר שלו בקטלוג. מוצר שנמחק אחרי שהוזמן — אין לו (ראו OTHER). */
-function catalogIndex(): Map<string, { index: number; categoryName: string }> {
-  const catalogOrder = new Map<string, { index: number; categoryName: string }>();
+function catalogIndex(): Map<string, { index: number; categoryName: string; department: DepartmentId }> {
+  const catalogOrder = new Map<string, { index: number; categoryName: string; department: DepartmentId }>();
   let index = 0;
   for (const category of catalogCategories()) {
-    for (const p of category.products) catalogOrder.set(p.id, { index: index++, categoryName: category.name });
+    for (const p of category.products) {
+      catalogOrder.set(p.id, { index: index++, categoryName: category.name, department: p.department });
+    }
   }
   return catalogOrder;
 }
@@ -166,27 +168,39 @@ function catalogIndex(): Map<string, { index: number; categoryName: string }> {
 /** הקטגוריה של מוצר שכבר לא בקטלוג. */
 const OTHER_CATEGORY = "אחר";
 
-/** סינון דוח החלוקה (החלטה 40). קבוצה ריקה = הכול. `customers` — מפתחות pickingCustomerKey. */
+/**
+ * סינון דוח החלוקה (החלטה 40). קבוצה ריקה = הכול. `departments` — מזהי מחלקה (DepartmentId);
+ * `customers` — מפתחות pickingCustomerKey.
+ */
 export interface ReportFilter {
+  departments: ReadonlySet<string>;
   categories: ReadonlySet<string>;
   customers: ReadonlySet<string>;
 }
 
+/** מחלקה של מוצר שכבר לא בקטלוג — כמו בדף הליקוט ("מוכן"). */
+const OTHER_DEPARTMENT: DepartmentId = "none";
+
 /**
- * הזמנות היום אחרי הסינון: רק הלקוחות שנבחרו, ובכל הזמנה רק שורות מהקטגוריות שנבחרו (הזמנה
- * שלא נשאר בה כלום יוצאת). הסכום ומספר השורות מחושבים מחדש. שלוש צורות הדוח — במסך ובהדפסה —
- * נבנות מהתוצאה, כך שכולן מראות בדיוק את אותו דבר.
+ * הזמנות היום אחרי הסינון: רק הלקוחות שנבחרו, ובכל הזמנה רק שורות מהמחלקות ומהקטגוריות שנבחרו
+ * (הזמנה שלא נשאר בה כלום יוצאת). הסכום ומספר השורות מחושבים מחדש. שלוש צורות הדוח — במסך
+ * ובהדפסה — נבנות מהתוצאה, כך שכולן מראות בדיוק את אותו דבר.
  */
 export function filterOrderViews(views: AdminOrderView[], filter: ReportFilter): AdminOrderView[] {
-  if (filter.categories.size === 0 && filter.customers.size === 0) return views;
+  if (filter.departments.size === 0 && filter.categories.size === 0 && filter.customers.size === 0) {
+    return views;
+  }
   const catalogOrder = catalogIndex();
-  const categoryOf = (productId: string) => catalogOrder.get(productId)?.categoryName ?? OTHER_CATEGORY;
+  const keep = (productId: string) => {
+    const entry = catalogOrder.get(productId);
+    return (
+      (filter.departments.size === 0 || filter.departments.has(entry?.department ?? OTHER_DEPARTMENT)) &&
+      (filter.categories.size === 0 || filter.categories.has(entry?.categoryName ?? OTHER_CATEGORY))
+    );
+  };
   return views.flatMap((view) => {
     if (filter.customers.size > 0 && !filter.customers.has(pickingCustomerKey(view))) return [];
-    const lines =
-      filter.categories.size > 0
-        ? view.order.lines.filter((l) => filter.categories.has(categoryOf(l.productId)))
-        : view.order.lines;
+    const lines = view.order.lines.filter((l) => keep(l.productId));
     if (!lines.some((l) => l.qty > 0)) return [];
     return [
       {
@@ -199,7 +213,19 @@ export function filterOrderViews(views: AdminOrderView[], filter: ReportFilter):
   });
 }
 
-/** הקטגוריות שהוזמנו בהזמנות האלה, בסדר הקטלוג ("אחר" בסוף) — לצ'יפים של הסינון. */
+/** המחלקות שהוזמנו מהן בהזמנות האלה, בסדר המחלקות (כמו בדוח הייצור) — לחלון הסינון. */
+export function orderedDepartments(views: AdminOrderView[]): DepartmentId[] {
+  const catalogOrder = catalogIndex();
+  const found = new Set<DepartmentId>();
+  for (const view of views) {
+    for (const line of view.order.lines) {
+      if (line.qty > 0) found.add(catalogOrder.get(line.productId)?.department ?? OTHER_DEPARTMENT);
+    }
+  }
+  return DEPARTMENTS.flatMap((d) => (found.has(d.id) ? [d.id] : []));
+}
+
+/** הקטגוריות שהוזמנו בהזמנות האלה, בסדר הקטלוג ("אחר" בסוף) — לחלון הסינון. */
 export function orderedCategories(views: AdminOrderView[]): string[] {
   const catalogOrder = catalogIndex();
   const found = new Map<string, number>();

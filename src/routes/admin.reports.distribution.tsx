@@ -12,7 +12,7 @@ import { ReportFilterDialog, type ReportFilterItem } from "@/components/admin/re
 import { Section } from "@/components/app/app-shell";
 import { EmptyState } from "@/components/app/card";
 import { FilterChips } from "@/components/app/tabs";
-import { ROUNDS, roundLabel, type RoundId } from "@/data/catalog";
+import { departmentLabel, ROUNDS, roundLabel, type DepartmentId, type RoundId } from "@/data/catalog";
 import { useAdminOrdersForDateWithRecurring } from "@/hooks/use-recurring";
 import { tomorrowIso } from "@/lib/admin/dates";
 import { DEFAULT_PAPER, PAPER_CHIPS, type PageSpec, type PaperSize } from "@/lib/admin/print-page";
@@ -22,6 +22,7 @@ import {
   filterOrderViews,
   orderedCategories,
   orderedCustomers,
+  orderedDepartments,
   pickingQty,
   shortName,
   type PickingRound,
@@ -58,6 +59,11 @@ function present(selected: ReadonlySet<string>, options: string[]): Set<string> 
   return new Set(options.filter((o) => selected.has(o)));
 }
 
+/** מחלקה ברשימות הסינון. "מוכן (לא בדוחות)" מתייחס לדוח הייצור — בליקוט המוצרים האלה כן מופיעים. */
+function departmentItem(id: DepartmentId): ReportFilterItem {
+  return { id, label: id === "none" ? "מוכן" : departmentLabel(id) };
+}
+
 /** לקוח ברשימות הסינון: קוד בנפרד, ו"סניף · שם". */
 function customerItem(c: ReportCustomer): ReportFilterItem {
   return {
@@ -72,10 +78,15 @@ const PRINT_NAMED_CUSTOMERS = 6;
 
 /**
  * מה נבחר, במילים — בפס הסיכום במסך ובכותרת כל דף מודפס ("סינון: …"), כדי שיהיה ברור שהדוח
- * חלקי ומה בדיוק בו: כל הקטגוריות בשמן; לקוחות — קוד ושם, ומעל 6 רק הקודים.
+ * חלקי ומה בדיוק בו: המחלקות והקטגוריות בשמן; לקוחות — קוד ושם, ומעל 6 רק הקודים.
  */
-function describeFilter(categories: string[], customers: ReportFilterItem[]): string | null {
+function describeFilter(
+  departments: string[],
+  categories: string[],
+  customers: ReportFilterItem[],
+): string | null {
   const parts = [
+    departments.length ? departments.join(", ") : null,
     categories.length ? categories.join(", ") : null,
     customers.length === 0
       ? null
@@ -91,9 +102,10 @@ function DistributionReportPage() {
   const [view, setView] = useState<ViewMode>("products");
   const [round, setRound] = useState<RoundFilter>("all");
   const [paper, setPaper] = useState<PaperSize>(DEFAULT_PAPER);
+  const [departments, setDepartments] = useState<ReadonlySet<string>>(new Set());
   const [categories, setCategories] = useState<ReadonlySet<string>>(new Set());
   const [customers, setCustomers] = useState<ReadonlySet<string>>(new Set());
-  const [dialog, setDialog] = useState<"categories" | "customers" | null>(null);
+  const [dialog, setDialog] = useState<"departments" | "categories" | "customers" | null>(null);
 
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
   const hydrated = !isLoading;
@@ -102,30 +114,53 @@ function DistributionReportPage() {
     [views, round],
   );
   // הסינון (החלטה 40) — על ההזמנות עצמן, כך ששלוש הצורות, במסך ובהדפסה, מראות אותו דבר.
-  const categoryOptions = useMemo(() => orderedCategories(roundViews), [roundViews]);
-  const customerOptions = useMemo(() => orderedCustomers(roundViews), [roundViews]);
+  // המחלקה מצמצמת גם את הרשימות של הקטגוריות והלקוחות (רק מה שקיים במחלקות שנבחרו).
+  const departmentOptions = useMemo(() => orderedDepartments(roundViews), [roundViews]);
+  const activeDepartments = useMemo(
+    () => present(departments, departmentOptions),
+    [departments, departmentOptions],
+  );
+  const departmentViews = useMemo(
+    () =>
+      filterOrderViews(roundViews, {
+        departments: activeDepartments,
+        categories: new Set(),
+        customers: new Set(),
+      }),
+    [roundViews, activeDepartments],
+  );
+  const categoryOptions = useMemo(() => orderedCategories(departmentViews), [departmentViews]);
+  const customerOptions = useMemo(() => orderedCustomers(departmentViews), [departmentViews]);
   const activeCategories = useMemo(() => present(categories, categoryOptions), [categories, categoryOptions]);
   const activeCustomers = useMemo(
     () => present(customers, customerOptions.map((c) => c.key)),
     [customers, customerOptions],
   );
   const filtered = useMemo(
-    () => filterOrderViews(roundViews, { categories: activeCategories, customers: activeCustomers }),
-    [roundViews, activeCategories, activeCustomers],
+    () =>
+      filterOrderViews(departmentViews, {
+        departments: new Set(),
+        categories: activeCategories,
+        customers: activeCustomers,
+      }),
+    [departmentViews, activeCategories, activeCustomers],
   );
   const groups = useMemo(() => buildDistributionReport(filtered), [filtered]);
   const pickingRounds = useMemo(() => buildPickingReport(filtered), [filtered]);
   const stopsCount = groups.reduce((sum, g) => sum + g.stops.length, 0);
 
+  const departmentItems = useMemo(() => departmentOptions.map(departmentItem), [departmentOptions]);
   const categoryItems = useMemo(
     () => categoryOptions.map((c): ReportFilterItem => ({ id: c, label: c })),
     [categoryOptions],
   );
   const customerItems = useMemo(() => customerOptions.map(customerItem), [customerOptions]);
-  // הנבחרים, בסדר של הרשימות (קטלוג / קוד לקוח) — לצ'יפים מתחת לכפתורים ולכותרת ההדפסה.
+  // הנבחרים, בסדר של הרשימות (מחלקות / קטלוג / קוד לקוח) — לצ'יפים מתחת לכפתורים ולכותרת ההדפסה.
+  const selectedDepartments = departmentItems.filter((d) => activeDepartments.has(d.id));
   const selectedCategories = categoryItems.filter((c) => activeCategories.has(c.id));
   const selectedCustomers = customerItems.filter((c) => activeCustomers.has(c.id));
   const filterLabel = describeFilter(
+    selectedDepartments.map((d) => d.label),
     selectedCategories.map((c) => c.label),
     selectedCustomers,
   );
@@ -176,6 +211,14 @@ function DistributionReportPage() {
             onChange={setRound}
           />
           <div className="flex flex-wrap items-center gap-2">
+            {departmentOptions.length > 1 ? (
+              <FilterButton
+                label="מחלקות"
+                summary={selectedDepartments.length ? String(selectedDepartments.length) : "הכול"}
+                active={selectedDepartments.length > 0}
+                onClick={() => setDialog("departments")}
+              />
+            ) : null}
             {categoryOptions.length > 1 ? (
               <FilterButton
                 label="קטגוריות"
@@ -196,8 +239,15 @@ function DistributionReportPage() {
           </div>
 
           {/* מה נבחר — במלואו, כדי שיהיה ברור מה מוצג ומה יודפס. */}
-          {selectedCategories.length || selectedCustomers.length ? (
+          {selectedDepartments.length || selectedCategories.length || selectedCustomers.length ? (
             <div className="flex flex-col gap-2 rounded-[14px] border border-border bg-card px-3 py-2.5">
+              {selectedDepartments.length ? (
+                <SelectedRow
+                  title="מחלקות שנבחרו:"
+                  items={selectedDepartments}
+                  onRemove={(id) => setDepartments(without(activeDepartments, id))}
+                />
+              ) : null}
               {selectedCategories.length ? (
                 <SelectedRow
                   title="קטגוריות שנבחרו:"
@@ -215,6 +265,7 @@ function DistributionReportPage() {
               <button
                 type="button"
                 onClick={() => {
+                  setDepartments(new Set());
                   setCategories(new Set());
                   setCustomers(new Set());
                 }}
@@ -267,6 +318,20 @@ function DistributionReportPage() {
         </div>
       </Section>
 
+      <ReportFilterDialog
+        open={dialog === "departments"}
+        onOpenChange={(open) => setDialog(open ? "departments" : null)}
+        title="סינון לפי מחלקות"
+        description="הדוח, במסך ובהדפסה, יכלול רק את המוצרים מהמחלקות המסומנות. בלי סימון — כל המחלקות."
+        allLabel="כל המחלקות"
+        emptyLabel="אין מחלקות."
+        items={departmentItems}
+        value={activeDepartments}
+        onChange={(next) => {
+          setDepartments(next);
+          setDialog(null);
+        }}
+      />
       <ReportFilterDialog
         open={dialog === "categories"}
         onOpenChange={(open) => setDialog(open ? "categories" : null)}
