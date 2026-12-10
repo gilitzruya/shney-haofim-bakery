@@ -124,11 +124,12 @@ export function ProductPickingSheet({
                                 <CheckBox />
                               </td>
                               <td className={cell}>
-                                <span className="me-1.5 text-[12pt] font-bold">
-                                  {line.customerCode ?? ""}
+                                {/* שם הלקוח מודגש; הקוד רגיל וקטן יותר. */}
+                                <span className="me-1 text-[10pt]">{line.customerCode ?? ""}</span>
+                                <span className="font-bold">
+                                  {line.branchName ? `${line.branchName} · ` : ""}
+                                  {shortName(line.customerName)}
                                 </span>
-                                {line.branchName ? `${line.branchName} · ` : ""}
-                                {shortName(line.customerName)}
                               </td>
                               <td className={`${cell} w-[78px] text-center font-bold`}>
                                 {pickingQty(line.qty, product.unit)}
