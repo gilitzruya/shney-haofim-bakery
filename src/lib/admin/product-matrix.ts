@@ -3,6 +3,7 @@ import { describeGroup } from "@/lib/admin/customer-groups";
 import { contentBox, type PageSpec } from "@/lib/admin/print-page";
 import {
   pickingByCustomer,
+  shortName,
   type PickingCustomer,
   type PickingCustomerItem,
   type PickingProduct,
@@ -222,10 +223,27 @@ function flatNameLines(column: MatrixColumn): number {
   return Math.min(MATRIX_MM.flatMaxLines, columnName(column).split(/\s+/).filter(Boolean).length);
 }
 
-function noteHeight(note: string | null, widthMm: number): number {
-  if (!note) return 0;
+/**
+ * הערת ההזמנה בטבלה — עם הקוד והשם של הלקוח, כי היא בשורה לכל רוחב הטבלה ובלי זה לא ברור
+ * אם היא של הלקוח שמעליה או שמתחתיה (בקשת גילי, 2026-12-10).
+ */
+export function noteText(customer: PickingCustomer): string {
+  const who = [
+    customer.customerCode,
+    `${customer.branchName ? `${customer.branchName} · ` : ""}${shortName(customer.customerName)}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `הערה ל-${who}: ${customer.note ?? ""}`;
+}
+
+function noteHeight(customer: PickingCustomer, widthMm: number): number {
+  if (!customer.note) return 0;
   const perLine = Math.max(20, Math.floor(widthMm / NOTE_MM_PER_CHAR));
-  return MATRIX_MM.noteFrame + Math.ceil((note.length + 8) / perLine) * MATRIX_MM.noteLine;
+  // + 3 תווים לאייקון
+  return (
+    MATRIX_MM.noteFrame + Math.ceil((noteText(customer).length + 3) / perLine) * MATRIX_MM.noteLine
+  );
 }
 
 /** טבלאות של בלוק אחד: העמודות לפי סדר הקטלוג, "שונות" אם צריך, והמשכים אם עדיין לא נכנס. */
@@ -305,7 +323,7 @@ function blockTables(
           misc: miscItems,
           heightMm: rowHeight(miscItems),
           // ההערה בחלק הראשון של הבלוק בלבד.
-          noteMm: c === 0 ? noteHeight(customer.note, widthMm) : 0,
+          noteMm: c === 0 ? noteHeight(customer, widthMm) : 0,
         },
       ];
     });
@@ -423,7 +441,7 @@ export function buildCakesTables(
               part === 0 && customer.note
                 ? CAKES_MM.noteFrame +
                   Math.ceil(
-                    (customer.note.length + 8) /
+                    (noteText(customer).length + 3) /
                       Math.max(10, Math.floor(widthMm / CAKES_MM.noteMmPerChar)),
                   ) *
                     CAKES_MM.noteLine
