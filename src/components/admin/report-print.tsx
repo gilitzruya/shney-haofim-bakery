@@ -28,18 +28,21 @@ export function ReportSheet({ spec, children }: { spec: PageSpec; children: Reac
  * `keepNotesWithContent` — בטבלה (דוח הייצור): לא להשאיר את התיבה לבד בדף, אלא להעביר איתה את
  * השורות האחרונות. לא בדפי הליקוט: שם התוכן מחולק לדפים מראש, והדפדפן היה מעביר את כולו לדף
  * הבא ומשאיר את הכותרת לבד.
+ * `notes={false}` — בלי התיבה (דף העוגות ב"מוצר+לקוח", החלטה 42: המקום לטבלאות).
  */
 export function ReportPage({
   children,
   keepNotesWithContent = false,
+  notes = true,
 }: {
   children: ReactNode;
   keepNotesWithContent?: boolean | undefined;
+  notes?: boolean | undefined;
 }) {
   return (
     <section className="report-page flex break-after-page flex-col text-black last:break-after-auto">
       {children}
-      <NotesBox keepWithContent={keepNotesWithContent} />
+      {notes ? <NotesBox keepWithContent={keepNotesWithContent} /> : null}
     </section>
   );
 }

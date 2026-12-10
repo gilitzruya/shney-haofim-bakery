@@ -4,8 +4,11 @@ import { departmentLabel, roundLabel, type RoundId } from "@/data/catalog";
 import { PickingPageHeader, ReportPage, ReportSheet } from "@/components/admin/report-print";
 import { type PageSpec } from "@/lib/admin/print-page";
 import {
+  CAKES_MM,
+  columnName,
   MATRIX_MM,
   matrixQty,
+  paginateLarge,
   paginateMatrix,
   roundMatrix,
   type MatrixPiece,
@@ -18,15 +21,21 @@ interface MatrixPage {
   key: string;
   round: RoundId;
   title: string;
-  pieces: MatrixPiece[];
+  /** "מדפים" — בכל אחד טבלאות זו לצד זו (בדף העוגות; בשאר — טבלה במדף). */
+  shelves: MatrixPiece[][];
+  gapMm: number;
+  /** תיבת ההערות בתחתית — לא בדף העוגות (החלטה 42). */
+  notes: boolean;
   index: number;
   count: number;
 }
 
 /**
  * גיליון "מוצר+לקוח" להדפסה (החלטה 40) — לרוחב: טבלאות של לקוחות דומים (שורה ללקוח, עמודה
- * למוצר, סה״כ), ברצף אחת מתחת לשנייה. לכל סבב — המוצרים הרגילים, ואז העוגות והמאפים מדף חדש.
- * החלוקה לדפים מחושבת מראש (paginateMatrix) לפי גבהים קבועים במ״מ, ותיבת ההערות בתחתית כל דף.
+ * למוצר, סה״כ), ברצף אחת מתחת לשנייה. לכל סבב — המוצרים הרגילים, ואז העוגות והמאפים מדף חדש:
+ * טבלה לכל קטגוריה ב-18pt, וטבלאות קטנות זו לצד זו (החלטה 42).
+ * החלוקה לדפים מחושבת מראש (paginateMatrix / paginateLarge) לפי גבהים קבועים במ״מ, ותיבת
+ * ההערות בתחתית כל דף — חוץ מדפי העוגות (המקום לטבלאות).
  */
 export function MatrixPickingSheet({
   date,
@@ -45,12 +54,16 @@ export function MatrixPickingSheet({
       ...paginateMatrix(main, spec).map((pieces, i) => ({
         key: `${round.round}-main-${i}`,
         title: "דף ליקוט מוצר+לקוח",
-        pieces,
+        shelves: pieces.map((piece) => [piece]),
+        gapMm: MATRIX_MM.gap,
+        notes: true,
       })),
-      ...paginateMatrix(cakes, spec).map((pieces, i) => ({
+      ...paginateLarge(cakes, spec).map((shelves, i) => ({
         key: `${round.round}-cakes-${i}`,
         title: `דף ליקוט מוצר+לקוח — ${departmentLabel("cakes")}`,
-        pieces,
+        shelves,
+        gapMm: CAKES_MM.gap,
+        notes: false,
       })),
     ];
     return printed.map((page, i) => ({
@@ -64,10 +77,11 @@ export function MatrixPickingSheet({
   return (
     <ReportSheet spec={spec}>
       {pages.map((page) => {
-        const customers = new Set(page.pieces.flatMap((p) => p.rows.map((r) => r.customer.key)))
-          .size;
+        const customers = new Set(
+          page.shelves.flat().flatMap((p) => p.rows.map((r) => r.customer.key)),
+        ).size;
         return (
-          <ReportPage key={page.key}>
+          <ReportPage key={page.key} notes={page.notes}>
             <PickingPageHeader
               round={page.round}
               title={page.title}
@@ -77,16 +91,24 @@ export function MatrixPickingSheet({
               index={page.index}
               count={page.count}
             />
-            <div className="flex flex-col" style={{ gap: `${MATRIX_MM.gap}mm` }}>
-              {page.pieces.map((piece) => (
-                <MatrixTableView
-                  key={`${piece.table.key}-${piece.rows[0]?.customer.key ?? ""}`}
-                  table={piece.table}
-                  rows={piece.rows}
-                  continued={piece.continued}
-                  showTotals={piece.last}
-                  variant="print"
-                />
+            <div className="flex flex-col" style={{ gap: `${page.gapMm}mm` }}>
+              {page.shelves.map((shelf) => (
+                <div
+                  key={`${shelf[0]?.table.key ?? ""}-${shelf[0]?.rows[0]?.customer.key ?? ""}`}
+                  className="flex items-start"
+                  style={{ gap: `${page.gapMm}mm` }}
+                >
+                  {shelf.map((piece) => (
+                    <MatrixTableView
+                      key={`${piece.table.key}-${piece.rows[0]?.customer.key ?? ""}`}
+                      table={piece.table}
+                      rows={piece.rows}
+                      continued={piece.continued}
+                      showTotals={piece.last}
+                      variant="print"
+                    />
+                  ))}
+                </div>
               ))}
             </div>
           </ReportPage>
@@ -128,7 +150,8 @@ export function MatrixScreenView({ round, spec }: { round: PickingRound; spec: P
 /**
  * טבלה אחת (או חלק ממנה). בהדפסה — מסגרות שחורות, גדלים בנקודות (כמויות 14pt מודגש, לקוחות
  * 12pt, מוצרים 12pt ישרים — והעמודות האחרונות 14pt מסובבות, כמה שצריך כדי להיכנס לרוחב) וגובה
- * שורה קבוע במ״מ שהחלוקה לדפים מניחה. במסך — טוקני העיצוב, תמיד מסובב.
+ * שורה קבוע במ״מ שהחלוקה לדפים מניחה. טבלה של דף העוגות (`large`) — הכול 18pt ושמות ישרים
+ * (המק״ט וקוד הלקוח 12/14pt), במידות `CAKES_MM`. במסך — טוקני העיצוב, תמיד מסובב.
  */
 function MatrixTableView({
   table,
@@ -144,9 +167,12 @@ function MatrixTableView({
   variant: "print" | "screen";
 }) {
   const print = variant === "print";
+  const large = print && table.large;
   // בהדפסה — העמודות הראשונות עם שם ישר, האחרונות מסובבות (במסך — תמיד מסובב).
   const flatAt = (i: number) => print && i < table.flatCount;
-  const colMm = (i: number) => (flatAt(i) ? MATRIX_MM.flatQtyCol : MATRIX_MM.qtyCol);
+  const colMm = (i: number) =>
+    large ? CAKES_MM.qtyCol : flatAt(i) ? MATRIX_MM.flatQtyCol : MATRIX_MM.qtyCol;
+  const totalMm = large ? CAKES_MM.total : MATRIX_MM.total;
   const widthMm = print
     ? table.widthMm
     : MATRIX_MM.customerCol +
@@ -168,7 +194,7 @@ function MatrixTableView({
       style={{ tableLayout: "fixed", width: `${widthMm}mm` }}
     >
       <colgroup>
-        <col style={{ width: `${MATRIX_MM.customerCol}mm` }} />
+        <col style={{ width: `${large ? CAKES_MM.customerCol : MATRIX_MM.customerCol}mm` }} />
         {table.columns.map((c, i) => (
           <col key={c.productId} style={{ width: `${colMm(i)}mm` }} />
         ))}
@@ -177,13 +203,17 @@ function MatrixTableView({
       <thead>
         <tr style={{ height: `${print ? table.headMm : MATRIX_MM.head}mm` }}>
           <th
-            className={`${border} px-1.5 py-1 text-start align-bottom ${print ? "text-[12pt]" : "bg-card-muted text-[12px] text-heading"}`}
+            className={`${border} px-1.5 py-1 text-start align-bottom ${large ? "text-[18pt] leading-[1.1]" : print ? "text-[12pt]" : "bg-card-muted text-[12px] text-heading"}`}
             style={print ? { backgroundColor: "#e6e6e6" } : undefined}
           >
             <div className="font-extrabold">{title}</div>
             <div
               className={
-                print ? "text-[10pt] font-normal" : "text-[11px] font-normal text-muted-foreground"
+                large
+                  ? "text-[14pt] font-normal"
+                  : print
+                    ? "text-[10pt] font-normal"
+                    : "text-[11px] font-normal text-muted-foreground"
               }
             >
               לקוח
@@ -196,10 +226,16 @@ function MatrixTableView({
               style={print ? { backgroundColor: "#e6e6e6" } : undefined}
             >
               {flatAt(i) ? (
-                // שם ישר: מילה בשורה, עד 5 שורות; מילה ארוכה מהעמודה נשברת במקום להיחתך.
-                <div className="line-clamp-5 text-center text-[12pt] leading-[1.05] font-bold break-words">
-                  {c.productName}
-                  {c.unit === "kg" && !c.productName.includes("משקל") ? " (ק״ג)" : ""}
+                // שם ישר: מילה בשורה, עד 5 שורות (בדף העוגות — בלי הגבלה, הכותרת לפי השם הארוך);
+                // מילה ארוכה מהעמודה נשברת במקום להיחתך.
+                <div
+                  className={
+                    large
+                      ? "text-center text-[18pt] leading-[1.05] font-bold break-words"
+                      : "line-clamp-5 text-center text-[12pt] leading-[1.05] font-bold break-words"
+                  }
+                >
+                  {columnName(c)}
                 </div>
               ) : (
                 // שם המוצר מסובב — כך העמודה צרה כמו הכמות (החלטה 40).
@@ -212,13 +248,11 @@ function MatrixTableView({
                     maxWidth: print ? `${MATRIX_MM.qtyCol - 1}mm` : "40px",
                   }}
                 >
-                  {c.productName}
-                  {/* "(ק״ג)" רק כשהשם לא אומר את זה כבר ("קטן במשקל") — ב-14pt כל תו נחשב. */}
-                  {c.unit === "kg" && !c.productName.includes("משקל") ? " (ק״ג)" : ""}
+                  {columnName(c)}
                 </div>
               )}
               <div
-                className={`border-t px-0.5 text-center tabular-nums ${print ? "border-black text-[8pt]" : "border-border text-[10px] text-muted-foreground"}`}
+                className={`border-t px-0.5 text-center tabular-nums ${large ? "border-black text-[12pt]" : print ? "border-black text-[8pt]" : "border-border text-[10px] text-muted-foreground"}`}
               >
                 {c.sku ?? ""}
               </div>
@@ -247,11 +281,17 @@ function MatrixTableView({
         {rows.map((row) => [
           <tr key={row.customer.key} style={{ height: mm(row.heightMm) }}>
             <td
-              className={`${border} overflow-hidden px-1.5 text-ellipsis whitespace-nowrap ${print ? "text-[12pt]" : "py-1.5 text-[12.5px]"}`}
+              className={`${border} overflow-hidden px-1.5 text-ellipsis whitespace-nowrap ${large ? "text-[18pt]" : print ? "text-[12pt]" : "py-1.5 text-[12.5px]"}`}
             >
               {/* שם הלקוח מודגש; הקוד רגיל וקטן יותר. */}
               <span
-                className={print ? "me-1 text-[10pt]" : "me-1.5 text-[11px] text-muted-foreground"}
+                className={
+                  large
+                    ? "me-1.5 text-[14pt]"
+                    : print
+                      ? "me-1 text-[10pt]"
+                      : "me-1.5 text-[11px] text-muted-foreground"
+                }
               >
                 {row.customer.customerCode ?? ""}
               </span>
@@ -263,7 +303,7 @@ function MatrixTableView({
             {table.columns.map((c) => (
               <td
                 key={c.productId}
-                className={`${border} p-0 text-center font-bold tabular-nums ${print ? "text-[14pt]" : "text-[13px] text-heading"}`}
+                className={`${border} p-0 text-center font-bold tabular-nums ${large ? "text-[18pt]" : print ? "text-[14pt]" : "text-[13px] text-heading"}`}
               >
                 {matrixQty(row.qty.get(c.productId))}
               </td>
@@ -282,9 +322,11 @@ function MatrixTableView({
                 {/* הערת ההזמנה — מסגרת עבה וכתב מודגש, כמו בשאר הדוחות (החלטה 36). */}
                 <div
                   className={
-                    print
-                      ? "border-[3px] border-black px-1.5 text-[12pt] leading-[1.2] font-bold"
-                      : "text-[12px] font-bold text-foreground"
+                    large
+                      ? "border-[3px] border-black px-1.5 text-[18pt] leading-[1.2] font-bold"
+                      : print
+                        ? "border-[3px] border-black px-1.5 text-[12pt] leading-[1.2] font-bold"
+                        : "text-[12px] font-bold text-foreground"
                   }
                 >
                   <AlertTriangle className="me-1 inline-block size-[1em] align-[-0.15em]" />
@@ -295,9 +337,9 @@ function MatrixTableView({
           ) : null,
         ])}
         {showTotals ? (
-          <tr style={{ height: mm(MATRIX_MM.total) }}>
+          <tr style={{ height: mm(totalMm) }}>
             <td
-              className={`${border} px-1.5 font-extrabold ${print ? "text-[12pt]" : "bg-card-muted text-[12.5px] text-heading"}`}
+              className={`${border} px-1.5 font-extrabold ${large ? "text-[18pt]" : print ? "text-[12pt]" : "bg-card-muted text-[12.5px] text-heading"}`}
               style={print ? { backgroundColor: "#e6e6e6" } : undefined}
             >
               סה״כ
@@ -305,7 +347,7 @@ function MatrixTableView({
             {table.columns.map((c) => (
               <td
                 key={c.productId}
-                className={`${border} p-0 text-center font-extrabold tabular-nums ${print ? "text-[12pt]" : "bg-card-muted text-[12.5px] text-heading"}`}
+                className={`${border} p-0 text-center font-extrabold tabular-nums ${large ? "text-[18pt]" : print ? "text-[12pt]" : "bg-card-muted text-[12.5px] text-heading"}`}
                 style={print ? { backgroundColor: "#e6e6e6" } : undefined}
               >
                 {matrixQty(table.totals.get(c.productId))}
