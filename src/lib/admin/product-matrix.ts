@@ -24,8 +24,14 @@ export const MATRIX_MM = {
   customerCol: 52,
   qtyCol: 11.5,
   miscCol: 50,
-  /** שורת הכותרת: קוד המוצר והשם, מסובב. */
-  head: 36,
+  /** שורת הכותרת: קוד המוצר והשם, מסובב (14pt — עד 2 שורות בעמודה; 38 ולא 36 כדי שהשמות ייכנסו). */
+  head: 38,
+  /** עמודה עם שם ישר, 12pt (מילה בשורה — כמעט כל מילה נכנסת). */
+  flatQtyCol: 17,
+  /** כותרת ישרה: שורת שם (12pt × 1.05), עד 5 שורות, + שורת המק״ט וריווח. */
+  flatLine: 4.45,
+  flatMaxLines: 5,
+  flatHeadExtra: 6.5,
   row: 7.5,
   total: 7.5,
   /** הערת הזמנה: שורה מתחת ללקוח, לכל רוחב הטבלה. */
@@ -70,7 +76,13 @@ export interface MatrixTable {
   totals: Map<string, number>;
   part: number;
   parts: number;
+  /** רוחב הטבלה בהדפסה. */
   widthMm: number;
+  /** בהדפסה: כמה עמודות ראשונות עם שם ישר (12pt, `flatQtyCol`); השאר מסובבות — כמה שצריך כדי
+   *  שהטבלה תיכנס לרוחב הדף. */
+  flatCount: number;
+  /** גובה שורת הכותרת בהדפסה: `head` כשיש עמודה מסובבת, לפי השם הארוך ביותר כשכולן ישרות. */
+  headMm: number;
 }
 
 /** חלק מטבלה בדף: השורות שנכנסו. `continued` — המשך מהדף הקודם; `last` — עם שורת הסה״כ. */
@@ -81,10 +93,15 @@ export interface MatrixPiece {
   last: boolean;
 }
 
-/** כמה עמודות מוצר נכנסות ברוחב הדף — בלי עמודת "שונות" ועם. */
-export function matrixCapacity(spec: PageSpec): { plain: number; withMisc: number } {
+/** כמה עמודות מוצר נכנסות ברוחב הדף — בלי עמודת "שונות" ועם — ורוחב הדף עצמו. */
+export function matrixCapacity(spec: PageSpec): {
+  plain: number;
+  withMisc: number;
+  widthMm: number;
+} {
   const width = contentBox(spec).widthMm - 2;
   return {
+    widthMm: width,
     plain: Math.floor((width - MATRIX_MM.customerCol) / MATRIX_MM.qtyCol),
     withMisc: Math.floor((width - MATRIX_MM.customerCol - MATRIX_MM.miscCol) / MATRIX_MM.qtyCol),
   };
@@ -141,6 +158,12 @@ function rowHeight(misc: PickingCustomerItem[]): number {
   return Math.max(MATRIX_MM.row, 2 + Math.ceil(chars / MISC_CHARS_PER_LINE) * MATRIX_MM.miscLine);
 }
 
+/** שורות שם המוצר בכותרת ישרה: מילה בשורה (הערכה זהירה — מילים קצרות לפעמים חולקות שורה). */
+function flatNameLines(column: MatrixColumn): number {
+  const name = `${column.productName}${column.unit === "kg" && !column.productName.includes("משקל") ? " (ק״ג)" : ""}`;
+  return Math.min(MATRIX_MM.flatMaxLines, name.split(/\s+/).filter(Boolean).length);
+}
+
 function noteHeight(note: string | null, widthMm: number): number {
   if (!note) return 0;
   const perLine = Math.max(20, Math.floor(widthMm / NOTE_MM_PER_CHAR));
@@ -153,7 +176,7 @@ function blockTables(
   label: string,
   members: PickingCustomer[],
   rank: (productId: string) => number,
-  capacity: { plain: number; withMisc: number },
+  capacity: { plain: number; withMisc: number; widthMm: number },
 ): MatrixTable[] {
   const columnsById = new Map<string, MatrixColumn>();
   const buyers = new Map<string, number>();
@@ -179,7 +202,7 @@ function blockTables(
   const main = all.filter((c) => !moved.has(c.productId));
   const showMisc = moved.size > 0;
   const chunks: MatrixColumn[][] = [];
-  for (let i = 0; i < main.length || chunks.length === 0; ) {
+  for (let i = 0; i < main.length || chunks.length === 0;) {
     const size = chunks.length === 0 && showMisc ? capacity.withMisc : capacity.plain;
     chunks.push(main.slice(i, i + size));
     i += size;
@@ -188,8 +211,25 @@ function blockTables(
   return chunks.map((columns, c) => {
     const ids = new Set(columns.map((col) => col.productId));
     const misc = c === 0 && showMisc;
+    const fixedMm = MATRIX_MM.customerCol + (misc ? MATRIX_MM.miscCol : 0);
+    // כמה שיותר עמודות ישרות מההתחלה (המוצרים העיקריים), והאחרונות מסובבות כדי להיכנס לרוחב.
+    const flatCount = Math.max(
+      0,
+      Math.min(
+        columns.length,
+        Math.floor(
+          (capacity.widthMm - fixedMm - columns.length * MATRIX_MM.qtyCol) /
+            (MATRIX_MM.flatQtyCol - MATRIX_MM.qtyCol),
+        ),
+      ),
+    );
     const widthMm =
-      MATRIX_MM.customerCol + columns.length * MATRIX_MM.qtyCol + (misc ? MATRIX_MM.miscCol : 0);
+      fixedMm + flatCount * MATRIX_MM.flatQtyCol + (columns.length - flatCount) * MATRIX_MM.qtyCol;
+    const headMm =
+      flatCount === columns.length
+        ? MATRIX_MM.flatHeadExtra +
+          MATRIX_MM.flatLine * Math.max(1, ...columns.map((col) => flatNameLines(col)))
+        : MATRIX_MM.head;
     const totals = new Map<string, number>();
     const rows = members.flatMap((customer): MatrixRow[] => {
       const qty = new Map<string, number>();
@@ -221,6 +261,8 @@ function blockTables(
       part: c + 1,
       parts: chunks.length,
       widthMm,
+      flatCount,
+      headMm,
     };
   });
 }
@@ -299,7 +341,7 @@ export function paginateMatrix(tables: MatrixTable[], spec: PageSpec): MatrixPie
     let continued = false;
     // טבלה קטנה שלא נכנסת במקום שנשאר — עוברת שלמה לדף הבא, במקום להתפצל לשני דפים.
     const whole =
-      MATRIX_MM.head + table.rows.reduce((sum, row) => sum + rowMm(row), 0) + MATRIX_MM.total;
+      table.headMm + table.rows.reduce((sum, row) => sum + rowMm(row), 0) + MATRIX_MM.total;
     if (
       page.length &&
       table.rows.length <= KEEP_WHOLE_ROWS &&
@@ -314,14 +356,14 @@ export function paginateMatrix(tables: MatrixTable[], spec: PageSpec): MatrixPie
       // כדי להתחיל (או להמשיך) כאן צריך מקום לכותרת ולפחות 3 שורות (או כל מה שנשאר, עם הסה״כ).
       const start = table.rows.slice(i, i + MIN_SPLIT_ROWS);
       const need =
-        MATRIX_MM.head +
+        table.headMm +
         start.reduce((sum, row) => sum + rowMm(row), 0) +
         (i + start.length === table.rows.length ? MATRIX_MM.total : 0);
       if (page.length && used + gap + need > body) {
         closePage();
         continue;
       }
-      let height = used + gap + MATRIX_MM.head;
+      let height = used + gap + table.headMm;
       const rows: MatrixRow[] = [];
       while (i < table.rows.length) {
         const row = table.rows[i];
