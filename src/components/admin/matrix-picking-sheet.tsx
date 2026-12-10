@@ -8,6 +8,7 @@ import {
   columnName,
   MATRIX_MM,
   matrixQty,
+  noteText,
   paginateLarge,
   paginateMatrix,
   roundMatrix,
@@ -181,6 +182,8 @@ function MatrixTableView({
   const border = print ? "border border-black" : "border border-border";
   const mm = (n: number) => (print ? `${n}mm` : undefined);
   const span = table.columns.length + (table.showMisc ? 2 : 1);
+  // לקוח עם הערה: השורה וההערה גוש אחד — בלי קו ביניהן, וקו עבה מתחת להערה.
+  const joined = (row: MatrixRow) => (row.noteMm > 0 ? " border-b-0" : "");
   const title = [
     table.label,
     table.parts > 1 ? `חלק ${table.part} מתוך ${table.parts}` : null,
@@ -281,7 +284,7 @@ function MatrixTableView({
         {rows.map((row) => [
           <tr key={row.customer.key} style={{ height: mm(row.heightMm) }}>
             <td
-              className={`${border} overflow-hidden px-1.5 text-ellipsis whitespace-nowrap ${large ? "text-[18pt]" : print ? "text-[12pt]" : "py-1.5 text-[12.5px]"}`}
+              className={`${border}${joined(row)} overflow-hidden px-1.5 text-ellipsis whitespace-nowrap ${large ? "text-[18pt]" : print ? "text-[12pt]" : "py-1.5 text-[12.5px]"}`}
             >
               {/* שם הלקוח מודגש; הקוד רגיל וקטן יותר. */}
               <span
@@ -303,14 +306,14 @@ function MatrixTableView({
             {table.columns.map((c) => (
               <td
                 key={c.productId}
-                className={`${border} p-0 text-center font-bold tabular-nums ${large ? "text-[18pt]" : print ? "text-[14pt]" : "text-[13px] text-heading"}`}
+                className={`${border}${joined(row)} p-0 text-center font-bold tabular-nums ${large ? "text-[18pt]" : print ? "text-[14pt]" : "text-[13px] text-heading"}`}
               >
                 {matrixQty(row.qty.get(c.productId))}
               </td>
             ))}
             {table.showMisc ? (
               <td
-                className={`${border} px-1 leading-[1.15] ${print ? "text-[11pt]" : "text-[12px]"}`}
+                className={`${border}${joined(row)} px-1 leading-[1.15] ${print ? "text-[11pt]" : "text-[12px]"}`}
               >
                 {row.misc.map((item) => `${item.productName} ${matrixQty(item.qty)}`).join(" · ")}
               </td>
@@ -318,7 +321,10 @@ function MatrixTableView({
           </tr>,
           row.noteMm > 0 ? (
             <tr key={`${row.customer.key}-note`} style={{ height: mm(row.noteMm) }}>
-              <td colSpan={span} className={`${border} px-1.5 py-0.5`}>
+              <td
+                colSpan={span}
+                className={`${border} border-t-0 px-1.5 py-0.5 ${print ? "border-b-[3px]" : "border-b-2"}`}
+              >
                 {/* הערת ההזמנה — מסגרת עבה וכתב מודגש, כמו בשאר הדוחות (החלטה 36). */}
                 <div
                   className={
@@ -330,7 +336,7 @@ function MatrixTableView({
                   }
                 >
                   <AlertTriangle className="me-1 inline-block size-[1em] align-[-0.15em]" />
-                  הערה: {row.customer.note}
+                  {noteText(row.customer)}
                 </div>
               </td>
             </tr>
