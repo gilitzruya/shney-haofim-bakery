@@ -42,8 +42,10 @@ export const MATRIX_MM = {
   miscLine: 5,
   /** בין טבלה לטבלה באותו דף. */
   gap: 5,
-  /** כותרת הדף (~12) ותיבת ההערות (~28) בכל דף, ומרווח ביטחון. */
-  pageChrome: 43,
+  /** בהדפסה כל שורה (וגם הסה״כ) גבוהה ב-0.2 מ״מ מהגובה שלה — קווי הטבלה (נמדד, 2026-12-13). */
+  rowEdge: 0.2,
+  /** כותרת הדף והרווח מתחתיה, והמקום להערות (15) — נמדד בדף 28.2 (2026-12-13) — ומרווח ביטחון. */
+  pageChrome: 29.5,
 } as const;
 
 /** תווים בשורה: "שונות" (11pt, ~2 מ״מ לתו — הערכה זהירה), הערה (12pt מודגש, ~2.4 מ״מ לתו). */
@@ -70,7 +72,7 @@ export const CAKES_MM = {
   noteMmPerChar: 3.6,
   /** בין טבלאות — מתחת וגם לצד. */
   gap: 8,
-  /** כותרת הדף (~12) ומרווח ביטחון — בלי תיבת ההערות (המקום לטבלאות). */
+  /** כותרת הדף (~12) ומרווח ביטחון — בלי המקום להערות (המקום לטבלאות). */
   pageChrome: 15,
 } as const;
 
@@ -505,13 +507,14 @@ export function paginateMatrix(tables: MatrixTable[], spec: PageSpec): MatrixPie
     page = [];
     used = 0;
   };
-  const rowMm = (row: MatrixRow) => row.heightMm + row.noteMm;
+  const rowMm = (row: MatrixRow) =>
+    row.heightMm + row.noteMm + MATRIX_MM.rowEdge * (row.noteMm ? 2 : 1);
+  const totalMm = MATRIX_MM.total + MATRIX_MM.rowEdge;
   for (const table of tables) {
     let i = 0;
     let continued = false;
     // טבלה קטנה שלא נכנסת במקום שנשאר — עוברת שלמה לדף הבא, במקום להתפצל לשני דפים.
-    const whole =
-      table.headMm + table.rows.reduce((sum, row) => sum + rowMm(row), 0) + MATRIX_MM.total;
+    const whole = table.headMm + table.rows.reduce((sum, row) => sum + rowMm(row), 0) + totalMm;
     if (
       page.length &&
       table.rows.length <= KEEP_WHOLE_ROWS &&
@@ -528,7 +531,7 @@ export function paginateMatrix(tables: MatrixTable[], spec: PageSpec): MatrixPie
       const need =
         table.headMm +
         start.reduce((sum, row) => sum + rowMm(row), 0) +
-        (i + start.length === table.rows.length ? MATRIX_MM.total : 0);
+        (i + start.length === table.rows.length ? totalMm : 0);
       if (page.length && used + gap + need > body) {
         closePage();
         continue;
@@ -538,14 +541,14 @@ export function paginateMatrix(tables: MatrixTable[], spec: PageSpec): MatrixPie
       while (i < table.rows.length) {
         const row = table.rows[i];
         if (!row) break;
-        const extra = rowMm(row) + (i === table.rows.length - 1 ? MATRIX_MM.total : 0);
+        const extra = rowMm(row) + (i === table.rows.length - 1 ? totalMm : 0);
         if (rows.length && height + extra > body) break;
         rows.push(row);
         height += rowMm(row);
         i++;
       }
       const last = i === table.rows.length;
-      if (last) height += MATRIX_MM.total;
+      if (last) height += totalMm;
       page.push({ table, rows, continued, last });
       used = height;
       continued = true;

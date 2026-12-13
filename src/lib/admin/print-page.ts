@@ -15,12 +15,19 @@ export const DEFAULT_PAPER: PaperSize = "A3";
 export interface PageSpec {
   paper: PaperSize;
   landscape: boolean;
-  /** הדוח מסונן — בכל דף שורת "סינון: …" מתחת לכותרת, והיא נלקחת מגובה התוכן. */
-  filtered?: boolean | undefined;
+  /** הדוח מסונן — בכל דף שורת "סינון: …" (הטקסט הזה) מתחת לכותרת, והיא נלקחת מגובה התוכן. */
+  filter?: string | undefined;
 }
 
-/** שורת הסינון בדף מודפס: עד 2 שורות של 11pt (~9.7 מ״מ), מסגרת, והרווח עד התוכן. */
-export const FILTER_LINE_MM = 13;
+/**
+ * גובה שורת הסינון בדף מודפס: שורה אחת של 11pt (~4.9 מ״מ), מסגרת והרווח עד התוכן — נמדד ~7.3;
+ * טקסט ארוך נשבר לשורה שנייה (עד 2). כמה שורות — לפי האורך, ב-~2.4 מ״מ לתו (הערכה זהירה).
+ */
+export function filterLineMm(spec: PageSpec): number {
+  if (!spec.filter) return 0;
+  const lineMm = contentWidthMm(spec) - 4;
+  return ("סינון: ".length + spec.filter.length) * 2.4 > lineMm ? 13 : 7.5;
+}
 
 const PAPER_MM: Record<PaperSize, { short: number; long: number }> = {
   A4: { short: 210, long: 297 },
@@ -30,13 +37,17 @@ const PAPER_MM: Record<PaperSize, { short: number; long: number }> = {
 /** השוליים של @page: בפחות מ-10 מ״מ מדפסת חותכת את הטור השמאלי (2026-12-02). */
 const PAGE_MARGIN_MM = 10;
 
+function contentWidthMm(spec: PageSpec): number {
+  const { short, long } = PAPER_MM[spec.paper];
+  return (spec.landscape ? long : short) - 2 * PAGE_MARGIN_MM;
+}
+
 /** אזור התוכן בדף (בלי השוליים, ובלי שורת הסינון כשיש), במ״מ. */
 export function contentBox(spec: PageSpec): { widthMm: number; heightMm: number } {
   const { short, long } = PAPER_MM[spec.paper];
   return {
-    widthMm: (spec.landscape ? long : short) - 2 * PAGE_MARGIN_MM,
-    heightMm:
-      (spec.landscape ? short : long) - 2 * PAGE_MARGIN_MM - (spec.filtered ? FILTER_LINE_MM : 0),
+    widthMm: contentWidthMm(spec),
+    heightMm: (spec.landscape ? short : long) - 2 * PAGE_MARGIN_MM - filterLineMm(spec),
   };
 }
 

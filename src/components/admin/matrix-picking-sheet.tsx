@@ -25,7 +25,7 @@ interface MatrixPage {
   /** "מדפים" — בכל אחד טבלאות זו לצד זו (בדף העוגות; בשאר — טבלה במדף). */
   shelves: MatrixPiece[][];
   gapMm: number;
-  /** תיבת ההערות בתחתית — לא בדף העוגות (החלטה 42). */
+  /** המקום להערות בתחתית — לא בדף העוגות (החלטה 42). */
   notes: boolean;
   index: number;
   count: number;
