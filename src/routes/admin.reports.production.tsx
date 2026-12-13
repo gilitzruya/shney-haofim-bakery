@@ -16,6 +16,9 @@ import { buildDepartmentReports, isFriday, type ProductionGroup } from "@/lib/ad
 import { formatDate, formatQty, formatWeekday, unitLabel } from "@/lib/format";
 
 export const Route = createFileRoute("/admin/reports/production")({
+  // תאריך פתיחה — מדף הבית מגיעים עם יום העסקים הבא (שישי ← ראשון). בלי — מחר, כמו קודם.
+  validateSearch: (search: Record<string, unknown>): { date?: string } =>
+    typeof search["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["date"]) ? { date: search["date"] } : {},
   head: () => ({
     meta: [
       { title: "דוח ייצור ואפייה — ניהול המאפייה" },
@@ -38,7 +41,8 @@ const DEPARTMENT_CHIPS: Array<{ id: DepartmentFilter; label: string }> = [
 ];
 
 function ProductionReportPage() {
-  const [date, setDate] = useState(() => tomorrowIso());
+  const search = Route.useSearch();
+  const [date, setDate] = useState(() => search.date ?? tomorrowIso());
   const [round, setRound] = useState<RoundFilter>("all");
   const [department, setDepartment] = useState<DepartmentFilter>("all");
   const [paper, setPaper] = useState<PaperSize>(DEFAULT_PAPER);
