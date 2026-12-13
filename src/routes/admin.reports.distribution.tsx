@@ -165,7 +165,7 @@ function DistributionReportPage() {
     selectedCustomers,
   );
   // דפי הליקוט מודפסים לרוחב; A3 כברירת מחדל — המדפסת של המאפייה.
-  const spec: PageSpec = { paper, landscape: true, filtered: filterLabel !== null };
+  const spec: PageSpec = { paper, landscape: true, filter: filterLabel ?? undefined };
   const without = (set: ReadonlySet<string>, id: string) => {
     const next = new Set(set);
     next.delete(id);

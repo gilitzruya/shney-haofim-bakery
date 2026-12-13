@@ -1,5 +1,5 @@
 import {
-  FILTER_LINE_MM,
+  filterLineMm,
   layoutPieces,
   type BlockRows,
   type PageSpec,
@@ -27,19 +27,20 @@ import type {
 const HEADER_ROWS = 3.5;
 
 /** קוביות בדף ליקוט לרוחב (שוליים 10 מ״מ): כמה טורים, וכמה שורות מוצר (14pt) בכל טור אחרי כותרת
- *  הדף ותיבת ההערות. A4: נמדד ~24.3, והרווח שאחרי הקובייה האחרונה בטור לא מודפס (last:mb-0) —
- *  25 משאיר מרווח ביטחון של כשורה וחצי. A3: 87 מ״מ גבוה יותר (כ-14 שורות של 6.2 מ״מ), ו-4 טורים
- *  ברוחב קרוב לטור של A4 (החלטה 40). */
+ *  הדף והמקום להערות. A4: נמדד ~24.3 עם תיבת הערות של ~28 מ״מ; המקום להערות ירד ל-15 מ״מ
+ *  (2026-12-13) — עוד ~2 שורות, ומוסיפים שורה אחת: 26 משאיר מרווח ביטחון של כשורה וחצי (הרווח
+ *  שאחרי הקובייה האחרונה בטור לא מודפס, last:mb-0). A3: 87 מ״מ גבוה יותר (כ-14 שורות של 6.2 מ״מ),
+ *  ו-4 טורים ברוחב קרוב לטור של A4 (החלטה 40). */
 export interface CubeGrid {
   columns: number;
   columnRows: number;
 }
 
 export function cubeGrid(spec: PageSpec): CubeGrid {
-  const grid = spec.paper === "A3" ? { columns: 4, columnRows: 38 } : { columns: 3, columnRows: 25 };
+  const grid = spec.paper === "A3" ? { columns: 4, columnRows: 39 } : { columns: 3, columnRows: 26 };
   // שורת הסינון מתחת לכותרת הדף לוקחת מהטור (שורת מוצר 14pt ≈ 6.2 מ״מ).
-  return spec.filtered
-    ? { ...grid, columnRows: grid.columnRows - Math.ceil(FILTER_LINE_MM / ROW_MM) }
+  return spec.filter
+    ? { ...grid, columnRows: grid.columnRows - Math.ceil(filterLineMm(spec) / ROW_MM) }
     : grid;
 }
 

@@ -5,7 +5,7 @@ import { formatDate, formatWeekday } from "@/lib/format";
 
 /**
  * רכיבים משותפים לגיליונות ההדפסה (PRD §4.10–4.11, החלטות 32, 40): הגיליון עצמו בגודל הדף
- * שנבחר, דף בגובה דף מודפס עם תיבת הערות בתחתית, ותווית סבב בולטת לכותרת.
+ * שנבחר, דף בגובה דף מודפס עם מקום להערות בתחתית, ותווית סבב בולטת לכותרת.
  */
 
 /** גיליון דוח: מוצג רק בהדפסה, בגודל ובכיוון של `spec` (styles.css בוחר את @page לפי המחלקות). */
@@ -22,13 +22,13 @@ export function ReportSheet({ spec, children }: { spec: PageSpec; children: Reac
 }
 
 /**
- * דף אחד בגיליון: התוכן למעלה, ותיבת "הערות" ריקה בתחתית הדף לכתיבה ביד. הגובה המינימלי
+ * דף אחד בגיליון: התוכן למעלה, ומקום ריק "הערות" בתחתית הדף לכתיבה ביד. הגובה המינימלי
  * (`.report-page` ב-styles.css) הוא גובה הדף המודפס — כך שהתיבה נדחפת לתחתית; אם התוכן גולש
  * לדף נוסף, התיבה יוצאת בסוף התוכן.
  * `keepNotesWithContent` — בטבלה (דוח הייצור): לא להשאיר את התיבה לבד בדף, אלא להעביר איתה את
  * השורות האחרונות. לא בדפי הליקוט: שם התוכן מחולק לדפים מראש, והדפדפן היה מעביר את כולו לדף
  * הבא ומשאיר את הכותרת לבד.
- * `notes={false}` — בלי התיבה (דף העוגות ב"מוצר+לקוח", החלטה 42: המקום לטבלאות).
+ * `notes={false}` — בלי המקום להערות (דף העוגות ב"מוצר+לקוח", החלטה 42: המקום לטבלאות).
  */
 export function ReportPage({
   children,
@@ -47,15 +47,16 @@ export function ReportPage({
   );
 }
 
-/** תיבת הערות ריקה: מסגרת בלבד, בלי שורות (~25 מ״מ). */
+/**
+ * מקום להערות: הכותרת "הערות:" ומקום ריק לשורה-שתיים בכתב יד — 15 מ״מ בסך הכול, בלי מסגרת
+ * (בקשת גילי, 2026-12-13: היה תיבה ממוסגרת של ~28 מ״מ; המקום שהתפנה — לעוד שורה בדף).
+ */
 function NotesBox({ keepWithContent = false }: { keepWithContent?: boolean | undefined }) {
   return (
     <div
-      className={`mt-auto break-inside-avoid pt-3 ${keepWithContent ? "break-before-avoid" : ""}`}
+      className={`mt-auto h-[15mm] break-inside-avoid pt-1 ${keepWithContent ? "break-before-avoid" : ""}`}
     >
-      <div className="h-[25mm] border-[1.5px] border-black px-2 pt-1">
-        <div className="text-[12pt] font-bold">הערות:</div>
-      </div>
+      <div className="text-[12pt] font-bold">הערות:</div>
     </div>
   );
 }
@@ -113,7 +114,7 @@ export function PickingPageHeader({
           {extra}
         </div>
       </div>
-      {/* שורה משלה, עד 2 שורות — מה נבחר במלואו. הגובה שמור בחישוב הדף (FILTER_LINE_MM). */}
+      {/* שורה משלה, עד 2 שורות — מה נבחר במלואו. הגובה שמור בחישוב הדף (filterLineMm). */}
       {filterLabel ? (
         <div className="mb-2 line-clamp-2 border-[1.5px] border-black px-1.5 text-[11pt] leading-[1.25] font-bold">
           סינון: {filterLabel}
