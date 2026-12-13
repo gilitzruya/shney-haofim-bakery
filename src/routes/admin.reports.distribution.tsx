@@ -32,6 +32,9 @@ import { formatDate, formatPrice, formatWeekday } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/reports/distribution")({
+  // תאריך פתיחה — מדף הבית מגיעים עם יום העסקים הבא (שישי ← ראשון). בלי — מחר, כמו קודם.
+  validateSearch: (search: Record<string, unknown>): { date?: string } =>
+    typeof search["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["date"]) ? { date: search["date"] } : {},
   head: () => ({
     meta: [
       { title: "דוח חלוקה — ניהול המאפייה" },
@@ -98,7 +101,8 @@ function describeFilter(
 }
 
 function DistributionReportPage() {
-  const [date, setDate] = useState(() => tomorrowIso());
+  const search = Route.useSearch();
+  const [date, setDate] = useState(() => search.date ?? tomorrowIso());
   const [view, setView] = useState<ViewMode>("products");
   const [round, setRound] = useState<RoundFilter>("all");
   const [paper, setPaper] = useState<PaperSize>(DEFAULT_PAPER);

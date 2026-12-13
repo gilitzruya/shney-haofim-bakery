@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronLeft,
   FileText,
-  Receipt,
   RefreshCw,
   Trash2,
   Truck,
@@ -16,29 +15,21 @@ import { toast } from "sonner";
 
 
 import { AdminShell } from "@/components/admin/admin-shell";
-import { BakingSheet } from "@/components/admin/baking-sheet";
-import { PickingSheet } from "@/components/admin/picking-sheet";
 import { BusinessDaySummaryCard } from "@/components/admin/business-day-summary-card";
 import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
-import { IssueDeliveryNotesDialog } from "@/components/admin/issue-delivery-notes-dialog";
+import { NotOrderedCard } from "@/components/admin/not-ordered-card";
 import { Section } from "@/components/app/app-shell";
-import { Spinner } from "@/components/app/button";
 import { Chip } from "@/components/app/status-chip";
-import { orderDate, useAdminStalledDrafts, useRecentAdminOrders, type AdminOrderView } from "@/hooks/use-orders";
-import { useAdminOrdersForDateWithRecurring, useMaterializeRecurringOccurrence } from "@/hooks/use-recurring";
-import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
+import { orderDate, useAdminStalledDrafts, useRecentAdminOrders } from "@/hooks/use-orders";
+import { useAdminOrdersForDateWithRecurring } from "@/hooks/use-recurring";
 import { useAdminOrderDrafts, useDeleteAdminOrderDraft, type AdminOrderDraft } from "@/hooks/use-admin-drafts";
-import { classifyForIssuing } from "@/lib/admin/accounting";
 import { errorMessage } from "@/lib/error-message";
 import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
 import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { intakeDayLabel, isNewOrder, nextBusinessDayIso } from "@/lib/admin/dates";
 import { summarizeDay } from "@/lib/admin/selectors";
-import { DEFAULT_PAPER } from "@/lib/admin/print-page";
-import { buildDepartmentReports, buildPickingReport } from "@/lib/admin/reports";
 import { serverNowMs } from "@/lib/cutoff";
 import {
-  formatDate,
   formatIsraelDayTime,
   formatIsraelTime,
   formatPrice,
@@ -64,11 +55,7 @@ export const Route = createFileRoute("/admin/")({
   component: AdminHomePage,
 });
 
-type PrintTarget = "production" | "distribution" | null;
-
 function AdminHomePage() {
-  const { documents } = useDocuments();
-  const issueDocuments = useIssueDocuments();
   // יום העסקים הבא (שישי ומוצ"ש ← ראשון, ערב חג ← היום שאחרי החג) לפי כללי הסגירה והחגים
   // שהוגדרו בניהול. מחושב בכל רינדור, כדי שלא יתיישן אם הדף נשאר פתוח אחרי חצות.
   const { cutoffRules, isLoading: loadingRules } = useCutoffRules();
@@ -81,72 +68,12 @@ function AdminHomePage() {
   const { drafts: adminDrafts, isLoading: loadingAdminDrafts } = useAdminOrderDrafts();
   const hydrated =
     !loadingRules && !loadingExceptions && !loadingDay && !loadingRecent && !loadingDrafts && !loadingAdminDrafts;
-  const materialize = useMaterializeRecurringOccurrence();
 
-  const [issuingDocs, setIssuingDocs] = useState(false);
-  const [confirmIssue, setConfirmIssue] = useState(false);
   // מחיקת טיוטת ניהול ישר מ"דורש טיפול" (החלטה 39), עם אישור.
   const deleteDraft = useDeleteAdminOrderDraft();
   const [draftToDelete, setDraftToDelete] = useState<AdminOrderDraft | null>(null);
 
   const summary = useMemo(() => summarizeDay(dayViews, date), [dayViews, date]);
-  const productionReports = useMemo(() => buildDepartmentReports(dayViews), [dayViews]);
-  const pickingRounds = useMemo(() => buildPickingReport(dayViews), [dayViews]);
-
-  const [printTarget, setPrintTarget] = useState<PrintTarget>(null);
-  const [printNonce, setPrintNonce] = useState(0);
-
-  useEffect(() => {
-    if (!printTarget || printNonce === 0) return;
-    // ממתינים לרינדור הגיליון לפני פתיחת חלון ההדפסה.
-    // לא מסירים את הגיליון אחרי ההדפסה — בחלק מהדפדפנים בנייד
-    // אירוע afterprint נורה לפני שנוצר ה-PDF, וההסרה גורמת לדף ריק.
-    const timer = window.setTimeout(() => window.print(), 300);
-    return () => window.clearTimeout(timer);
-  }, [printTarget, printNonce]);
-
-  const printReport = (target: Exclude<PrintTarget, null>) => {
-    setPrintTarget(target);
-    setPrintNonce((n) => n + 1);
-  };
-
-
-  // רק הזמנות שנשלחו ושעוד אין להן תעודה שהופקה בהצלחה (הפקה שנכשלה נשלחת שוב). הזמנה שנערכה
-  // אחרי ההפקה מופקת מחדש מפירוט ההזמנה בלבד. ההפקה עצמה רק אחרי אישור בחלון — שם רואים לאילו
-  // הזמנות בדיוק, ואפשר להוריד סימון.
-  const handleIssueDeliveryNotes = () => {
-    if (issuingDocs) return;
-    if (classifyForIssuing(dayViews, documents).eligible.length === 0) {
-      toast("לכל ההזמנות כבר הופקו תעודות משלוח");
-      return;
-    }
-    setConfirmIssue(true);
-  };
-
-  const issueSelected = async (pendingViews: AdminOrderView[]) => {
-    setConfirmIssue(false);
-    setIssuingDocs(true);
-    try {
-      // הזמנה קבועה וירטואלית חייבת רשומת `orders` אמיתית לפני שאפשר להפיק לה תעודה
-      // (PRD §4.1) — ממששים כל שורה כזו קודם, ואז מפיקים על ה-id-ים האמיתיים.
-      const pendingOrderIds = await Promise.all(
-        pendingViews.map((v) => {
-          if (!v.isVirtual || !v.order.recurringId) return v.order.id;
-          return materialize.mutateAsync({ recurringId: v.order.recurringId, date });
-        }),
-      );
-      const { issued, failed } = await issueDocuments.mutateAsync({
-        orderIds: pendingOrderIds,
-        type: "delivery_note",
-      });
-      if (failed === 0) toast.success(`הופקו ${issued} תעודות משלוח בריווחית`);
-      else toast.error(`הופקו ${issued} תעודות, ${failed} נכשלו — הפירוט ביומן המסמכים`);
-    } catch {
-      toast.error("הפקת תעודות המשלוח נכשלה");
-    } finally {
-      setIssuingDocs(false);
-    }
-  };
 
   // תג "חדש" פוקע בלי קשר לרענון נתונים — לפי שעון השרת (`serverNowMs`), בלי קריאת רשת נוספת.
   const [nowMs, setNowMs] = useState(() => serverNowMs());
@@ -172,32 +99,22 @@ function AdminHomePage() {
 
   return (
     <AdminShell>
-      {printTarget === "production" ? <BakingSheet date={date} reports={productionReports} round="all" paper={DEFAULT_PAPER} /> : null}
-      {/* "דוח חלוקה" מהדף הראשי = דף הליקוט, ברירת המחדל של מסך דוח החלוקה. */}
-      {printTarget === "distribution" ? <PickingSheet date={date} rounds={pickingRounds} spec={{ paper: DEFAULT_PAPER, landscape: true }} /> : null}
-
       <Section className="pt-4 pb-10 md:pt-6 print:hidden">
         <BusinessDaySummaryCard summary={hydrated ? summary : { date, ordersCount: 0, productsCount: 0, total: 0 }} views={hydrated ? dayViews : []} />
 
-        <div className="mt-3 grid grid-cols-3 gap-3">
-          <PrintReportButton
+        {/* מעבר לדפי הדוחות על יום העסקים הבא — שם בוחרים תצוגה/סינון ומדפיסים. הפקת תעודות — ממסך ההזמנות. */}
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <ReportLinkButton
+            to="/admin/reports/distribution"
+            date={date}
             icon={<Truck className="size-5" />}
-            top="הדפסת"
-            bottom="דוח חלוקה"
-            onClick={() => printReport("distribution")}
+            label="דוח חלוקה"
           />
-          <PrintReportButton
+          <ReportLinkButton
+            to="/admin/reports/production"
+            date={date}
             icon={<FileText className="size-5" />}
-            top="הדפסת"
-            bottom="דוח אפייה"
-            onClick={() => printReport("production")}
-          />
-          <PrintReportButton
-            icon={<Receipt className="size-5" />}
-            top="הפקת"
-            bottom="תעודות משלוח"
-            loading={issuingDocs}
-            onClick={handleIssueDeliveryNotes}
+            label="דוח אפייה"
           />
         </div>
 
@@ -266,6 +183,7 @@ function AdminHomePage() {
           ) : null}
         </div>
 
+        <NotOrderedCard date={date} dayViews={dayViews} draftViews={stalledDrafts} hydrated={hydrated} />
 
         {hydrated && (stalledDrafts.length > 0 || adminDrafts.length > 0) ? (
           <div className="mt-3 rounded-[22px] border border-border bg-card p-4">
@@ -319,15 +237,6 @@ function AdminHomePage() {
         </div>
       </Section>
 
-      <IssueDeliveryNotesDialog
-        open={confirmIssue}
-        onOpenChange={setConfirmIssue}
-        date={date}
-        views={dayViews}
-        documents={documents}
-        onConfirm={(views) => void issueSelected(views)}
-      />
-
       <DeleteDraftDialog
         target={draftToDelete}
         onClose={() => setDraftToDelete(null)}
@@ -347,32 +256,28 @@ function AdminHomePage() {
   );
 }
 
-function PrintReportButton({
+function ReportLinkButton({
+  to,
+  date,
   icon,
-  top,
-  bottom,
-  loading,
-  onClick,
+  label,
 }: {
+  to: "/admin/reports/distribution" | "/admin/reports/production";
+  date: string;
   icon: React.ReactNode;
-  top: string;
-  bottom: string;
-  loading?: boolean;
-  onClick: () => void;
+  label: string;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={loading}
-      className="flex flex-col items-center rounded-[18px] border border-primary/20 bg-primary-soft px-1 py-3 shadow-sm active:scale-95 transition-transform duration-75 disabled:opacity-60"
+    <Link
+      to={to}
+      search={{ date }}
+      className="flex flex-col items-center rounded-[18px] border border-primary/20 bg-primary-soft px-1 py-3 no-underline shadow-sm active:scale-95 transition-transform duration-75"
     >
-      <span className="text-[10px] leading-tight font-semibold text-primary text-center">{top}</span>
-      <span className="text-[12px] leading-tight font-bold text-primary text-center">{bottom}</span>
+      <span className="text-[12px] leading-tight font-bold text-primary text-center">{label}</span>
       <span className="mt-3 flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-        {loading ? <Spinner className="border-primary-foreground/40 border-t-primary-foreground" /> : icon}
+        {icon}
       </span>
-    </button>
+    </Link>
   );
 }
 

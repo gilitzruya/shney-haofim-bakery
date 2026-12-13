@@ -291,6 +291,33 @@ export function useRecentAdminOrders(limit = 30) {
   return { views: query.data ?? [], isLoading: query.isLoading, error: query.error };
 }
 
+/** מי הזמין בכל אחד מהתאריכים — רשימת "לא הזמינו" בדף הבית (החלטה 43) צריכה רק זוגות
+ * לקוח-תאריך ייחודיים, לא את פרטי ההזמנות. מפתח תחת "orders", כדי שה-Realtime ירענן גם אותו. */
+export function useCustomerIdsOrderedOn(dates: string[]) {
+  const query = useQuery({
+    queryKey: ["orders", "admin", "customer-ids-on", [...dates].sort()] as const,
+    enabled: dates.length > 0,
+    queryFn: async () => {
+      const pairs = new Set<string>();
+      // עמודים של 1000 — מגבלת השורות של PostgREST חותכת בשקט.
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase
+          .from("orders")
+          .select("customer_id, delivery_date")
+          .in("delivery_date", dates)
+          .not("status", "in", "(draft,cancelled)")
+          .order("id")
+          .range(from, from + 999);
+        if (error) throw error;
+        for (const row of data ?? []) pairs.add(`${row.customer_id}|${row.delivery_date ?? ""}`);
+        if ((data ?? []).length < 1000) break;
+      }
+      return Array.from(pairs, (p) => p.split("|")[0] ?? "");
+    },
+  });
+  return { customerIds: query.data ?? [], isLoading: query.isLoading, error: query.error };
+}
+
 /** טיוטות שכבר נבחר להן תאריך אך טרם אושרו, בכל הלקוחות — "דורש טיפול" בדף הבית של
  * הניהול. טיוטה בלי תאריך היא רק עגלה שהלקוח עדיין לא סיים למלא, לא פעולה תקועה. */
 export function useAdminStalledDrafts() {
