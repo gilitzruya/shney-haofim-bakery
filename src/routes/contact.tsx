@@ -23,10 +23,13 @@ export const Route = createFileRoute("/contact")({
 
 function ContactPage() {
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="יצירת קשר" backTo="/" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="יצירת קשר" backTo="/" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-10">
         <div className="flex flex-col gap-2.5">
           <ContactRow icon={<Phone className="size-4" />} label="טלפון" value={BAKERY_CONTACT.phone} href={`tel:${BAKERY_CONTACT.phone}`} />

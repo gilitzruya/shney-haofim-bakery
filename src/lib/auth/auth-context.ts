@@ -7,6 +7,8 @@ export interface AuthContext {
   phone: string | undefined;
   role: "customer" | "admin";
   customerId: string | null;
+  /** לקוח ההדגמה של "צפייה כלקוח" (החלטה 45) — מציג את פס ההדגמה. */
+  isDemo: boolean;
 }
 
 export type AuthResult =
@@ -31,7 +33,7 @@ export const getAuthContext = createServerFn({ method: "GET" }).handler(
 
     const { data: appUser } = await supabase
       .from("app_users")
-      .select("role, customer_id")
+      .select("role, customer_id, customers(is_demo)")
       .eq("user_id", user.id)
       .single();
     if (!appUser) return { status: "no-access" };
@@ -42,6 +44,7 @@ export const getAuthContext = createServerFn({ method: "GET" }).handler(
       phone: user.phone,
       role: appUser.role,
       customerId: appUser.customer_id,
+      isDemo: appUser.customers?.is_demo ?? false,
     };
   },
 );

@@ -101,10 +101,13 @@ function RecurringSummaryPage() {
 
   if (!draft) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="סיכום ההזמנה" backTo="/" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="סיכום ההזמנה" backTo="/" />
+          </AppHeader>
+        }
+      >
         <Section className="pb-10">
           <EmptyState
             title="אין הזמנה פעילה"
@@ -156,23 +159,26 @@ function RecurringSummaryPage() {
   };
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="סיכום ההזמנה" />
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border px-3.5 py-2 md:px-5">
-          <h2 className="text-[15px] font-bold text-foreground">פריטי ההזמנה</h2>
-          <button
-            type="button"
-            onClick={() => navigate({ to: "/catalog" })}
-            className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3.5 py-1.5 text-[12.5px] font-bold text-primary transition-opacity"
-          >
-            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M8 3v10M3 8h10" />
-            </svg>
-            הוספת מוצרים
-          </button>
-        </div>
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="סיכום ההזמנה" />
+          <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border px-3.5 py-2 md:px-5">
+            <h2 className="text-[15px] font-bold text-foreground">פריטי ההזמנה</h2>
+            <button
+              type="button"
+              onClick={() => navigate({ to: "/catalog" })}
+              className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3.5 py-1.5 text-[12.5px] font-bold text-primary transition-opacity"
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+              הוספת מוצרים
+            </button>
+          </div>
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="mt-1 rounded-xl border border-primary/30 bg-primary-soft px-3.5 py-2.5">
           <div className="text-[13.5px] font-semibold text-foreground">{draft.name || "הזמנה קבועה"}</div>
@@ -331,10 +337,13 @@ function OrderSummaryPage() {
 
   if (!isLoading && !order) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="סיכום ההזמנה" backTo="/" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="סיכום ההזמנה" backTo="/" />
+          </AppHeader>
+        }
+      >
         <Section className="pb-10">
           <EmptyState
             title="אין הזמנה פעילה"
@@ -348,11 +357,13 @@ function OrderSummaryPage() {
 
   if (!order) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="סיכום ההזמנה" backTo="/" />
-        </AppHeader>
-      </AppShell>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="סיכום ההזמנה" backTo="/" />
+          </AppHeader>
+        }
+      />
     );
   }
 
@@ -424,7 +435,13 @@ function OrderSummaryPage() {
       await setNote.mutateAsync({ orderId: order.id, note: noteValue });
       await confirmOrder.mutateAsync(order.id);
       setConfirming(false);
-      toast.success("ההזמנה אושרה ונשלחה למאפייה");
+      if (auth?.isDemo) {
+        toast.success("הזמנת ההדגמה נקלטה בהצלחה", {
+          description: "זוהי הזמנה לצורכי הדגמה בלבד. ההזמנה לא תיכלל בדוחות התפעוליים ובהפקת מסמכים.",
+        });
+      } else {
+        toast.success("ההזמנה אושרה ונשלחה למאפייה");
+      }
       navigate({ to: "/orders/$orderId", params: { orderId: order.id } });
     } catch (err) {
       setConfirming(false);
@@ -440,10 +457,13 @@ function OrderSummaryPage() {
     const maxDate = new Date(today.getFullYear(), today.getMonth() + 2, today.getDate());
 
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="מועד האספקה" onBack={() => setStep("review")} />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="מועד האספקה" onBack={() => setStep("review")} />
+          </AppHeader>
+        }
+      >
         <Section className="pb-28">
           {askBranch ? (
             <div className="mt-4">
@@ -553,23 +573,26 @@ function OrderSummaryPage() {
   }
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="סיכום ההזמנה" />
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border px-3.5 py-2 md:px-5">
-          <h2 className="text-[15px] font-bold text-foreground">פריטי ההזמנה</h2>
-          <button
-            type="button"
-            onClick={() => navigate({ to: "/catalog", search: { order: order.id } as never })}
-            className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3.5 py-1.5 text-[12.5px] font-bold text-primary transition-opacity"
-          >
-            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M8 3v10M3 8h10" />
-            </svg>
-            הוספת מוצרים
-          </button>
-        </div>
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="סיכום ההזמנה" />
+          <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border px-3.5 py-2 md:px-5">
+            <h2 className="text-[15px] font-bold text-foreground">פריטי ההזמנה</h2>
+            <button
+              type="button"
+              onClick={() => navigate({ to: "/catalog", search: { order: order.id } as never })}
+              className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary-soft px-3.5 py-1.5 text-[12.5px] font-bold text-primary transition-opacity"
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+              הוספת מוצרים
+            </button>
+          </div>
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="mt-2 mb-2" />
         {hasUnavailable ? (

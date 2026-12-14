@@ -52,10 +52,13 @@ function RecurringDetailsPage() {
 
   if (!rec) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="הזמנה קבועה" backTo="/recurring" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="הזמנה קבועה" backTo="/recurring" />
+          </AppHeader>
+        }
+      >
         <Section>
           {isLoading ? null : (
             <EmptyState
@@ -87,10 +90,13 @@ function RecurringDetailsPage() {
   };
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="הזמנה קבועה" backTo="/recurring" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="הזמנה קבועה" backTo="/recurring" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <Card variant="active">
           <div className="flex items-center justify-between gap-2">

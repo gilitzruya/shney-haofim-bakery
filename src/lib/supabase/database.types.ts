@@ -248,6 +248,7 @@ export type Database = {
           created_at: string
           delivery_notes: string | null
           id: string
+          is_demo: boolean
           name: string
         }
         Insert: {
@@ -259,6 +260,7 @@ export type Database = {
           created_at?: string
           delivery_notes?: string | null
           id?: string
+          is_demo?: boolean
           name: string
         }
         Update: {
@@ -270,6 +272,7 @@ export type Database = {
           created_at?: string
           delivery_notes?: string | null
           id?: string
+          is_demo?: boolean
           name?: string
         }
         Relationships: []
@@ -643,6 +646,7 @@ export type Database = {
     Functions: {
       fn_current_customer_id: { Args: never; Returns: string }
       fn_cutoff_at: { Args: { p_delivery_date: string }; Returns: string }
+      fn_demo_customer_id: { Args: never; Returns: string }
       fn_is_admin: { Args: never; Returns: boolean }
       fn_materialize_recurring_occurrence_internal: {
         Args: { p_date: string; p_patch: Json; p_recurring_id: string }
@@ -698,6 +702,7 @@ export type Database = {
         Args: { p_date: string; p_patch?: Json; p_recurring_id: string }
         Returns: string
       }
+      rpc_reset_demo: { Args: never; Returns: undefined }
     }
     Enums: {
       app_role: "customer" | "admin"

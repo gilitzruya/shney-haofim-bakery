@@ -52,6 +52,9 @@
   --color-destructive-bg: var(--destructive-bg);
   --color-info: var(--info);
   --color-info-bg: var(--info-bg);
+  --color-demo: var(--demo);
+  --color-demo-foreground: var(--demo-foreground);
+  --color-demo-border: var(--demo-border);
 
   --shadow-header: 0 4px 12px rgba(74, 31, 45, 0.06);
   --shadow-bar: 0 -4px 16px rgba(0, 0, 0, 0.06);
@@ -86,6 +89,10 @@
   --destructive-bg: oklch(0.9525 0.0175 21.81);
   --info: oklch(0.5091 0.0766 242);
   --info-bg: oklch(0.954 0.0092 232.37);
+  /* מצב הדגמה (החלטה 45) — כתום כהה, מחוץ לצבעוניות הרגילה, כדי שלא יתבלבל עם עבודה אמיתית */
+  --demo: #b85c0a; /* רקע הפס, וטקסט הכפתור "חזרה לממשק הניהול" */
+  --demo-foreground: #ffffff; /* טקסט ואייקון על הפס */
+  --demo-border: #c2410c; /* מסגרת המסך */
 }
 
 @layer base {
