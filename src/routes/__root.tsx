@@ -13,6 +13,7 @@ import appCss from "../styles.css?url";
 import { RecurringDraftProvider } from "@/store/recurring-draft";
 import { Toaster } from "@/components/ui/sonner";
 import { CreditFooter } from "@/components/app/credit-footer";
+import { DemoFrame } from "@/components/app/demo-bar";
 import { PwaInstallPrompt } from "@/components/app/pwa-install-prompt";
 import { VersionWatcher } from "@/components/app/version-watcher";
 import { getAuthContext } from "@/lib/auth/auth-context";
@@ -187,6 +188,7 @@ function RootComponent() {
         <Toaster position="bottom-center" dir="rtl" />
         <PwaInstallPrompt />
         <VersionWatcher />
+        <DemoFrame />
       </RecurringDraftProvider>
     </QueryClientProvider>
   );

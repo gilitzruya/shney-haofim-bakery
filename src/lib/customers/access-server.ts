@@ -1,23 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { createSupabaseAdminClient } from "@/lib/api/admin-client";
-import { createSupabaseServerClient } from "@/lib/api/server-client";
+import { requireAdminCaller } from "@/lib/auth/require-admin";
 import { toE164 } from "@/lib/phone";
-
-async function requireAdminCaller(): Promise<void> {
-  const supabase = createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("לא מחובר");
-
-  const { data: appUser } = await supabase
-    .from("app_users")
-    .select("role")
-    .eq("user_id", user.id)
-    .single();
-  if (appUser?.role !== "admin") throw new Error("פעולה זו זמינה לניהול בלבד");
-}
 
 /**
  * Grants a customer contact app access: creates their `auth.users` row (phone, no

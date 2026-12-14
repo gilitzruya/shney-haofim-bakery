@@ -103,18 +103,26 @@ export function OrderProductPicker({
     <AdminShell
       header={
         <>
-          <PageTitleBar title="בחירת מוצרים" onBack={onDone} />
-          {searching ? null : (
-            <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5">
-              <Tabs
-                tabs={CATEGORIES.map((c) => ({ id: c.id, label: c.name }))}
-                value={category}
-                onChange={goToCategory}
-              />
-            </div>
-          )}
-          <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5">
-            <div className="relative">
+          {/* בדסקטופ — כמו בקטלוג של הלקוח: הכותרת והקטגוריות בשורה אחת על כל הרוחב, והחיפוש
+              בשורה משלו, מיושר לכרטיסי המוצרים. */}
+          <div className="lg:flex lg:items-center lg:gap-5 lg:px-8 lg:pt-2 lg:pb-1.5">
+            <PageTitleBar
+              title="בחירת מוצרים"
+              onBack={onDone}
+              className="lg:mx-0 lg:w-auto lg:max-w-none lg:shrink-0 lg:p-0"
+            />
+            {searching ? null : (
+              <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5 lg:mx-0 lg:max-w-none lg:min-w-0 lg:flex-1 lg:p-0">
+                <Tabs
+                  tabs={CATEGORIES.map((c) => ({ id: c.id, label: c.name }))}
+                  value={category}
+                  onChange={goToCategory}
+                />
+              </div>
+            )}
+          </div>
+          <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5 lg:pb-2">
+            <div className="relative lg:w-[400px] lg:max-w-full">
               <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={query}

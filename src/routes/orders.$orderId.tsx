@@ -46,10 +46,13 @@ function OrderDetailsPage() {
 
   if (!order) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="פרטי הזמנה" backTo="/orders" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="פרטי הזמנה" backTo="/orders" />
+          </AppHeader>
+        }
+      >
         {isLoading ? null : (
           <Section>
             <EmptyState
@@ -84,10 +87,13 @@ function OrderDetailsPage() {
   };
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="פרטי הזמנה" backTo="/orders" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="פרטי הזמנה" backTo="/orders" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28 print:hidden">
         <Card>
           <div className="flex items-center justify-between gap-2">

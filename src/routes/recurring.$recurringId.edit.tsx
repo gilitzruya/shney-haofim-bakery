@@ -50,10 +50,13 @@ function EditRecurringPage() {
 
   if (!rec) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="עריכת הזמנה קבועה" backTo="/recurring" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="עריכת הזמנה קבועה" backTo="/recurring" />
+          </AppHeader>
+        }
+      >
         <Section>
           <EmptyState
             title="ההזמנה הקבועה לא נמצאה"
@@ -87,10 +90,13 @@ function EditRecurringPage() {
   };
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="עריכת הזמנה קבועה" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="עריכת הזמנה קבועה" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="flex flex-col gap-4">
           <FormField label="שם ההזמנה הקבועה">

@@ -40,10 +40,13 @@ function RecurringListPage() {
   const list = recurring.filter((r) => filter === "all" || r.status === filter);
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="הזמנות קבועות" backTo="/" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="הזמנות קבועות" backTo="/" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <FilterChips
           chips={[

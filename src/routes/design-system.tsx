@@ -47,10 +47,13 @@ function DesignSystemPage() {
   const demoProduct = allProducts()[0]!;
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="מערכת העיצוב" backTo="/" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="מערכת העיצוב" backTo="/" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-12">
         <Block title="צבעים">
           <div className="grid grid-cols-4 gap-2">

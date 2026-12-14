@@ -3,11 +3,14 @@ import { Menu, X } from "lucide-react";
 import { useState } from "react";
 
 import logo from "@/assets/bakery-logo.png";
+import { DemoBar } from "@/components/app/demo-bar";
 import { useMyCustomer } from "@/hooks/use-customers";
 import { supabase } from "@/lib/api/client";
+import { forgetSavedAdminSession } from "@/lib/demo/demo-mode";
 import { cn } from "@/lib/utils";
 
 async function logout() {
+  forgetSavedAdminSession();
   await supabase.auth.signOut();
   window.location.href = "/login";
 }
@@ -20,13 +23,17 @@ const NAV = [
   { to: "/contact", label: "יצירת קשר" },
 ] as const;
 
+/** בטלפון ובטאבלט — כמו תמיד. בדסקטופ (lg ומעלה), כמו הכותרת של הניהול: על כל רוחב המסך
+ * (ב-`topBar` של `AppShell`), נמוכה יותר, עם קו דק במקום צל — הברכה וכפתור התפריט מימין, הלוגו
+ * והשם משמאל (כמו בטלפון). `children` (כותרת המסך, קטגוריות, חיפוש) מתחת. */
 export function AppHeader({ children }: { children?: React.ReactNode | undefined }) {
   const [open, setOpen] = useState(false);
   const { customer } = useMyCustomer();
 
   return (
-    <header className="sticky top-0 z-20 bg-canvas shadow-header">
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3.5 pt-3.5 pb-2.5 md:px-5">
+    <header className="sticky top-0 z-20 bg-canvas shadow-header lg:border-b lg:border-border lg:shadow-none">
+      <DemoBar />
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 px-3.5 pt-3.5 pb-2.5 md:px-5 lg:max-w-none lg:px-8 lg:py-2">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -36,13 +43,13 @@ export function AppHeader({ children }: { children?: React.ReactNode | undefined
           >
             <Menu className="size-[18px]" strokeWidth={2.2} />
           </button>
-          <div className="text-right">
-            <div className="text-[10px] text-muted-foreground">שלום,</div>
+          <div className="text-right lg:flex lg:items-baseline lg:gap-1 lg:whitespace-nowrap">
+            <div className="text-[10px] text-muted-foreground lg:text-[13px]">שלום,</div>
             <div className="text-xs font-semibold text-foreground md:text-[13px]">{customer?.name ?? ""}</div>
           </div>
         </div>
-        <Link to="/" className="flex min-w-0 items-center gap-2 no-underline">
-          <div className="flex flex-col items-center text-xs leading-[1.25] font-bold whitespace-nowrap text-heading md:text-[13px]">
+        <Link to="/" className="flex min-w-0 items-center gap-2 no-underline lg:gap-2.5">
+          <div className="flex flex-col items-center text-xs leading-[1.25] font-bold whitespace-nowrap text-heading md:text-[13px] lg:flex-row lg:gap-1 lg:text-[15px]">
             <div>מאפיית</div>
             <div>שני האופים</div>
           </div>

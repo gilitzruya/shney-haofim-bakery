@@ -94,10 +94,13 @@ function NewRecurringPage() {
 
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="הזמנה קבועה חדשה" backTo="/recurring" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="הזמנה קבועה חדשה" backTo="/recurring" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="flex flex-col gap-4">
           <FormField label="שם ההזמנה הקבועה" hint="לדוגמה: אספקת בוקר – חדר אוכל">

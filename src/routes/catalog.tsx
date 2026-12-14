@@ -144,30 +144,38 @@ function RecurringCatalogPage() {
   };
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="בחירת מוצרים" />
-        {searching ? null : (
-          <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5">
-            <Tabs
-              tabs={pricedCategories.map((c) => ({ id: c.id, label: c.name }))}
-              value={category}
-              onChange={goToCategory}
-            />
+    <AppShell
+      topBar={
+        <AppHeader>
+          {/* בדסקטופ — הכותרת (ימין) והקטגוריות בשורה אחת על כל הרוחב. החיפוש בשורה משלו, באותה
+              עמודה של כרטיסי המוצרים (אותו max-w-5xl + ריפוד של Section), כך שהקצה הימני שלו מיושר
+              איתם. */}
+          <div className="lg:flex lg:items-center lg:gap-5 lg:px-8 lg:pt-2 lg:pb-1.5">
+            <PageTitleBar title="בחירת מוצרים" className="lg:mx-0 lg:w-auto lg:max-w-none lg:shrink-0 lg:p-0" />
+            {searching ? null : (
+              <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5 lg:mx-0 lg:max-w-none lg:min-w-0 lg:flex-1 lg:p-0">
+                <Tabs
+                  tabs={pricedCategories.map((c) => ({ id: c.id, label: c.name }))}
+                  value={category}
+                  onChange={goToCategory}
+                />
+              </div>
+            )}
           </div>
-        )}
-        <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="חיפוש מוצר"
-              className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
-            />
+          <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5 lg:pb-2">
+            <div className="relative lg:w-[400px] lg:max-w-full">
+              <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="חיפוש מוצר"
+                className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
+              />
+            </div>
           </div>
-        </div>
-      </AppHeader>
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="mt-3.5">
           {searching ? (
@@ -442,10 +450,13 @@ function OrderCatalogPage() {
   // את כל המסך במקום כפתור בודד.
   if (customer?.blocked) {
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="בחירת מוצרים" backTo="/" />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="בחירת מוצרים" backTo="/" />
+          </AppHeader>
+        }
+      >
         <Section className="pb-10">
           <EmptyState
             title="החשבון חסום זמנית"
@@ -464,10 +475,13 @@ function OrderCatalogPage() {
     const askRound = !!customer?.allowedRounds.includes("noon");
 
     return (
-      <AppShell>
-        <AppHeader>
-          <PageTitleBar title="לאיזה תאריך?" onBack={() => setCopyStep("ask")} />
-        </AppHeader>
+      <AppShell
+        topBar={
+          <AppHeader>
+            <PageTitleBar title="לאיזה תאריך?" onBack={() => setCopyStep("ask")} />
+          </AppHeader>
+        }
+      >
         <Section className="pb-28">
           <h2 className="mt-4 mb-2 text-[15px] font-bold text-foreground">בחירת מועד אספקה</h2>
           <DateCalendar
@@ -512,30 +526,38 @@ function OrderCatalogPage() {
   }
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="בחירת מוצרים" />
-        {searching ? null : (
-          <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5">
-            <Tabs
-              tabs={pricedCategories.map((c) => ({ id: c.id, label: c.name }))}
-              value={category}
-              onChange={goToCategory}
-            />
+    <AppShell
+      topBar={
+        <AppHeader>
+          {/* בדסקטופ — הכותרת (ימין) והקטגוריות בשורה אחת על כל הרוחב. החיפוש בשורה משלו, באותה
+              עמודה של כרטיסי המוצרים (אותו max-w-5xl + ריפוד של Section), כך שהקצה הימני שלו מיושר
+              איתם. */}
+          <div className="lg:flex lg:items-center lg:gap-5 lg:px-8 lg:pt-2 lg:pb-1.5">
+            <PageTitleBar title="בחירת מוצרים" className="lg:mx-0 lg:w-auto lg:max-w-none lg:shrink-0 lg:p-0" />
+            {searching ? null : (
+              <div className="mx-auto w-full max-w-5xl px-3.5 pb-2.5 md:px-5 lg:mx-0 lg:max-w-none lg:min-w-0 lg:flex-1 lg:p-0">
+                <Tabs
+                  tabs={pricedCategories.map((c) => ({ id: c.id, label: c.name }))}
+                  value={category}
+                  onChange={goToCategory}
+                />
+              </div>
+            )}
           </div>
-        )}
-        <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="חיפוש מוצר"
-              className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
-            />
+          <div className="mx-auto w-full max-w-5xl px-3.5 pb-1 md:px-5 lg:pb-2">
+            <div className="relative lg:w-[400px] lg:max-w-full">
+              <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="חיפוש מוצר"
+                className="h-[42px] w-full rounded-xl border border-border bg-card pe-9 ps-3.5 text-[13px] text-foreground outline-none focus:border-primary"
+              />
+            </div>
           </div>
-        </div>
-      </AppHeader>
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <div className="mt-3.5">
           {searching ? (

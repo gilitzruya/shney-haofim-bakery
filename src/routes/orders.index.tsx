@@ -44,10 +44,13 @@ function OrdersPage() {
     });
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="ההזמנות שלי" backTo="/" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="ההזמנות שלי" backTo="/" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-10">
         <Tabs
           tabs={[

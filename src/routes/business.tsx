@@ -24,10 +24,13 @@ function BusinessPage() {
   const branches = activeBranches(customer);
 
   return (
-    <AppShell>
-      <AppHeader>
-        <PageTitleBar title="פרטי העסק" backTo="/" />
-      </AppHeader>
+    <AppShell
+      topBar={
+        <AppHeader>
+          <PageTitleBar title="פרטי העסק" backTo="/" />
+        </AppHeader>
+      }
+    >
       <Section className="pb-28">
         <Card className="bg-card-muted">
           <div className="text-[13.5px] font-semibold text-foreground">{customer?.name ?? ""}</div>
