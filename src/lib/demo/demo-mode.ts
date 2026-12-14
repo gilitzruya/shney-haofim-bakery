@@ -1,5 +1,4 @@
 import { supabase } from "@/lib/api/client";
-import { enterDemoMode } from "@/lib/demo/demo-server";
 
 /**
  * הסשן של המנהל נשמר בצד בזמן מצב ההדגמה, כדי ש"חזרה לניהול" לא תדרוש SMS (החלטה 45).
@@ -47,6 +46,9 @@ export async function startDemo(): Promise<void> {
   } = await supabase.auth.getSession();
   if (!session) throw new Error("לא מחובר");
 
+  // ייבוא דינמי: מודול שנטען בכל מסך לא מייבא פונקציית שרת באופן סטטי — אחרת ה-build של
+  // השרת יכול לשים את createSsrRpc בחלק משותף וליצור מעגל ייבוא (ראו demo-frame.tsx).
+  const { enterDemoMode } = await import("@/lib/demo/demo-server");
   const demo = await enterDemoMode();
 
   window.localStorage.setItem(

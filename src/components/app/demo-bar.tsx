@@ -88,16 +88,3 @@ export function DemoBar() {
     </div>
   );
 }
-
-/** מסגרת כתומה עבה סביב כל המסך במצב הדגמה (החלטה 45). `fixed` — גלויה בגלילה, לא תופסת מקום
- * ולא חוסמת לחיצות (`pointer-events-none`), ולא יוצרת גלילה אופקית. */
-export function DemoFrame() {
-  const { auth } = useRouteContext({ from: "__root__" });
-  if (!auth?.isDemo) return null;
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none fixed inset-0 z-[120] border-4 border-demo-border md:border-[5px] lg:border-[6px] print:hidden"
-    />
-  );
-}

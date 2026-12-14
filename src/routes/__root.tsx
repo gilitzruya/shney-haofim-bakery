@@ -13,7 +13,7 @@ import appCss from "../styles.css?url";
 import { RecurringDraftProvider } from "@/store/recurring-draft";
 import { Toaster } from "@/components/ui/sonner";
 import { CreditFooter } from "@/components/app/credit-footer";
-import { DemoFrame } from "@/components/app/demo-bar";
+import { DemoFrame } from "@/components/app/demo-frame";
 import { PwaInstallPrompt } from "@/components/app/pwa-install-prompt";
 import { VersionWatcher } from "@/components/app/version-watcher";
 import { getAuthContext } from "@/lib/auth/auth-context";
