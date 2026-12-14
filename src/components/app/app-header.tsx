@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
 
@@ -9,9 +9,11 @@ import { supabase } from "@/lib/api/client";
 import { forgetSavedAdminSession } from "@/lib/demo/demo-mode";
 import { cn } from "@/lib/utils";
 
-async function logout() {
+// במצב הדגמה — התנתקות רק מהמכשיר הזה: כל המנהלים חולקים את משתמש ההדגמה, והתנתקות גלובלית
+// (ברירת המחדל) הייתה מנתקת גם מנהל אחר שנמצא בהדגמה באותו זמן.
+async function logout(isDemo: boolean) {
   forgetSavedAdminSession();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut(isDemo ? { scope: "local" } : undefined);
   window.location.href = "/login";
 }
 
@@ -67,6 +69,8 @@ export function AppHeader({ children }: { children?: React.ReactNode | undefined
 }
 
 function SideMenu({ onClose }: { onClose: () => void }) {
+  const { auth } = useRouteContext({ from: "__root__" });
+  const isDemo = auth?.isDemo ?? false;
   return (
     <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true">
       <button
@@ -107,7 +111,7 @@ function SideMenu({ onClose }: { onClose: () => void }) {
         <div className="mt-auto flex flex-col gap-1.5">
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => void logout(isDemo)}
             className="rounded-xl border border-border bg-transparent px-3.5 py-3 text-[12.5px] font-semibold text-muted-foreground"
           >
             התנתקות
