@@ -909,7 +909,8 @@ Twilio, דומיין, גיבויים, pg_cron), לא הקמה מאפס.
 - [x] **ייצור — מיגרציה (2026-12-14, באישור גילי):** `20261213000001_demo_customer.sql` הוחלה כמו שהיא. `get_advisors`: רק אזהרות security definer הצפויות (הפונקציות בודקות הרשאה בעצמן). בדיקת קריאה כמנהל דרך RLS: 529 מתוך 530 לקוחות, `DEMO` לא נראה.
 - [x] **ייצור — push ל-`main` (2026-12-14):** f471f41 — **הפיל את האתר** (500 בכל דף, `createSsrRpc is not a function`): `__root.tsx` ייבא את `DemoFrame` מ-`demo-bar.tsx`, שגרר את `demo-mode.ts` → `enterDemoMode`, וה-build של השרת שם את `createSsrRpc` בחלק שיוצר מעגל עם חלק ה-router. dev לא אורז ולכן לא הראה. הוחזר ל-cc47f4f ב-Vercel תוך ~3 דקות (באישור גילי). נתונים לא נפגעו.
 - [x] **התיקון:** `DemoFrame` בקובץ משלו (`demo-frame.tsx`), ו-`startDemo` טוען את `enterDemoMode` ב-`import()` דינמי. נוסף `bun run smoke` (`scripts/smoke-build.mjs`) — מריץ את פונקציית Vercel הארוזה; על f471f41 החזיר 500, על התיקון 200/307.
-- [ ] **ייצור — push התיקון ל-`main` + promote:** ממתין לאישור גילי (אחרי rollback, Vercel לא מעלה פריסה חדשה לדומיין אוטומטית).
+- [x] **ייצור — התיקון חי (2026-12-14):** main c41ca1f, `bun run smoke` עבר על אותו קוד בדיוק, הפריסה נבדקה בכתובת שלה לפני promote, ואז promote באישור גילי. shneyhaofim.com/login עולה, אין שגיאות שרת.
+- [ ] **בדיקה ראשונה של "צפייה כלקוח" בייצור** (יוצרת את משתמש ההדגמה) — דורשת כניסה של המנהל.
 
 ---
 
