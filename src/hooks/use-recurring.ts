@@ -363,6 +363,7 @@ export function useRecurringOccurrencesForDate(date: string) {
             customerEditedAt: null,
             adminEditedAt: null,
             cancelledByCustomer: false,
+            cancelledAt: null,
             mergedIntoOrderId: null,
             editOfOrderId: null,
             customerEditLock: null,

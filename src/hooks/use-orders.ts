@@ -48,6 +48,8 @@ export interface Order {
   /** הניהול שינה את ההזמנה אחרי שנוצרה (החלטה 48). */
   adminEditedAt: string | null;
   cancelledByCustomer: boolean;
+  /** מתי בוטלה, ע"י הלקוח או הניהול (החלטה 51) — null כשלא מבוטלת. */
+  cancelledAt: string | null;
   /** הועברה ליום שכבר הייתה בו הזמנה, והמוצרים עברו להזמנה הזו — ע"י הלקוח (אז גם
    * `cancelledByCustomer`) או ע"י הניהול (החלטה 47). */
   mergedIntoOrderId: string | null;
@@ -96,6 +98,7 @@ type OrderRow = {
   customer_edited_at: string | null;
   admin_edited_at: string | null;
   cancelled_by_customer: boolean;
+  cancelled_at: string | null;
   merged_into_order_id: string | null;
   edit_of_order_id: string | null;
   customer_edit_lock: string | null;
@@ -131,6 +134,7 @@ function toOrder(row: OrderRow): Order {
     customerEditedAt: row.customer_edited_at,
     adminEditedAt: row.admin_edited_at,
     cancelledByCustomer: row.cancelled_by_customer,
+    cancelledAt: row.cancelled_at,
     mergedIntoOrderId: row.merged_into_order_id,
     editOfOrderId: row.edit_of_order_id,
     customerEditLock: (row.customer_edit_lock as CustomerEditLock | null) ?? null,
@@ -165,7 +169,7 @@ export function isMovedOccurrence(order: Order): boolean {
 }
 
 const ORDER_SELECT =
-  "id, number, customer_id, branch:customer_branches(id, name, address), delivery_date, round, status, note, source, recurring_id, created_by, created_at, updated_at, customer_edited_at, admin_edited_at, cancelled_by_customer, merged_into_order_id, edit_of_order_id, customer_edit_lock, order_lines(product_id, product_name, sku, unit, qty, unit_price)";
+  "id, number, customer_id, branch:customer_branches(id, name, address), delivery_date, round, status, note, source, recurring_id, created_by, created_at, updated_at, customer_edited_at, admin_edited_at, cancelled_by_customer, cancelled_at, merged_into_order_id, edit_of_order_id, customer_edit_lock, order_lines(product_id, product_name, sku, unit, qty, unit_price)";
 
 export const myOrdersQueryKey = ["orders", "mine"] as const;
 export const orderQueryKey = (id: string) => ["orders", id] as const;
