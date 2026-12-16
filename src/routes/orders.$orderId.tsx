@@ -14,9 +14,28 @@ import { ProductPlaceholder } from "@/components/app/product-card";
 import { StatusChip } from "@/components/app/status-chip";
 import { findProduct } from "@/data/catalog";
 import { useMyCustomer } from "@/hooks/use-customers";
-import { skippedCopyMessage, useCopyOrderAsNew, useDiscardCart, useOrder } from "@/hooks/use-orders";
+import {
+  adminEditedLast,
+  isMovedOccurrence,
+  skippedCopyMessage,
+  useCopyOrderAsNew,
+  useCustomerCancelOrder,
+  useDiscardCart,
+  useOrder,
+  useStartOrderEdit,
+  type CustomerEditLock,
+} from "@/hooks/use-orders";
+import { formatCutoff } from "@/lib/cutoff";
 import { errorMessage } from "@/lib/error-message";
-import { formatLongDate, formatPrice, formatQty, orderNumberLabel } from "@/lib/format";
+import { formatIsraelDayTime, formatLongDate, formatPrice, formatQty, orderNumberLabel } from "@/lib/format";
+
+/** למה הזמנה מאושרת נעולה ללקוח (החלטה 46) — הטקסט בתיבה בראש ההזמנה. */
+const LOCK_MESSAGE: Record<CustomerEditLock, string> = {
+  status: "ההזמנה נעולה. לשינויים יש לפנות למאפייה.",
+  cutoff: "שעת הסגירה עברה וההזמנה נעולה. לשינויים יש לפנות למאפייה.",
+  document: "הופקה תעודת משלוח וההזמנה נעולה. לשינויים יש לפנות למאפייה.",
+  blocked: "לא ניתן לשנות את ההזמנה. לשינויים יש לפנות למאפייה.",
+};
 
 export const Route = createFileRoute("/orders/$orderId")({
   head: () => ({
@@ -42,7 +61,11 @@ function OrderDetailsPage() {
   const { auth } = Route.useRouteContext();
   const discardCart = useDiscardCart();
   const copyAsNew = useCopyOrderAsNew();
+  const startEdit = useStartOrderEdit();
+  const customerCancel = useCustomerCancelOrder();
   const [cancelling, setCancelling] = useState(false);
+  // הזמנה שאוחדה לתוך אחרת (החלטה 46) — המספר של ההזמנה שאליה עברו המוצרים.
+  const { order: mergedInto } = useOrder(order?.mergedIntoOrderId ?? undefined);
 
   if (!order) {
     return (
@@ -67,6 +90,30 @@ function OrderDetailsPage() {
 
   const isDraft = order.status === "draft";
   const isApproved = order.status === "approved";
+  // מאושרת ופתוחה לשינוי ע"י הלקוח (החלטה 46): עד שעת הסגירה, כל עוד לא הופקה תעודה. השרת
+  // מחשב ואוכף — כאן רק מציגים.
+  const isEditable = isApproved && order.customerEditLock === null;
+  const editDisabled = startEdit.isPending;
+
+  const edit = () => {
+    startEdit.mutate(order.id, {
+      onSuccess: (draftId) => navigate({ to: "/summary", search: { order: draftId } }),
+      onError: (err) => toast.error(errorMessage(err, "פתיחת ההזמנה לעריכה נכשלה")),
+    });
+  };
+
+  const cancelApproved = () => {
+    customerCancel.mutate(order, {
+      onSuccess: () => {
+        setCancelling(false);
+        toast.success("ההזמנה בוטלה");
+      },
+      onError: (err) => {
+        setCancelling(false);
+        toast.error(errorMessage(err, "ביטול ההזמנה נכשל"));
+      },
+    });
+  };
   const total = order.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
   // סבב מוצג (בהדפסה ובמייל) רק ללקוח שמורשה ליותר מסבב אחד.
   const showRound = !!customer?.allowedRounds.includes("noon");
@@ -140,7 +187,36 @@ function OrderDetailsPage() {
           </div>
           {isApproved ? (
             <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
-              ההזמנה אושרה ונעולה. לשינויים יש לפנות למאפייה.
+              {isEditable && order.date
+                ? `ניתן לשנות או לבטל את ההזמנה עד ${formatCutoff(order.date)}.`
+                : LOCK_MESSAGE[order.customerEditLock ?? "status"]}
+            </div>
+          ) : null}
+          {order.status === "cancelled" && order.mergedIntoOrderId ? (
+            <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
+              {order.cancelledByCustomer ? "ההזמנה הועברה" : "המאפייה העבירה את ההזמנה"} ליום שכבר הייתה בו
+              הזמנה, והמוצרים נוספו אליה.{" "}
+              <button
+                type="button"
+                className="underline"
+                onClick={() =>
+                  navigate({ to: "/orders/$orderId", params: { orderId: order.mergedIntoOrderId ?? "" } })
+                }
+              >
+                {mergedInto ? `ל${orderNumberLabel(mergedInto.number)}` : "להזמנה"}
+              </button>
+            </div>
+          ) : order.status === "cancelled" ? (
+            <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
+              {order.cancelledByCustomer
+                ? "ביטלת את ההזמנה."
+                : isMovedOccurrence(order)
+                  ? "האספקה הועברה ע״י המאפייה ליום אחר."
+                  : "ההזמנה בוטלה ע״י המאפייה. לשאלות יש לפנות למאפייה."}
+            </div>
+          ) : order.adminEditedAt && adminEditedLast(order) ? (
+            <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
+              ההזמנה עודכנה ע״י המאפייה · {formatIsraelDayTime(order.adminEditedAt)}
             </div>
           ) : null}
         </Card>
@@ -190,13 +266,18 @@ function OrderDetailsPage() {
 
       <OrderSheet order={order} customerName={customer?.name ?? ""} showRound={showRound} />
 
-      {isDraft ? (
+      {isDraft || isEditable ? (
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5 print:hidden">
           <div className="mx-auto flex max-w-5xl gap-2.5">
             <Button variant="secondary" size="lg" className="font-semibold" onClick={() => setCancelling(true)}>
               ביטול ההזמנה
             </Button>
-            <Button size="lg" className="flex-1" onClick={() => navigate({ to: "/catalog" })}>
+            <Button
+              size="lg"
+              className="flex-1"
+              disabled={editDisabled}
+              onClick={isDraft ? () => navigate({ to: "/catalog" }) : edit}
+            >
               עריכת ההזמנה
             </Button>
           </div>
@@ -206,11 +287,20 @@ function OrderDetailsPage() {
       <Modal
         open={cancelling}
         title="לבטל את ההזמנה?"
-        description="הטיוטה תימחק."
+        description={
+          isDraft
+            ? "הטיוטה תימחק."
+            : `${orderNumberLabel(order.number)}${order.date ? ` ל${formatLongDate(order.date)}` : ""} תבוטל ולא תסופק. לא ניתן לשחזר אותה בעצמך.`
+        }
         confirmLabel="ביטול ההזמנה"
         cancelLabel="השארה"
         destructive
+        loading={customerCancel.isPending}
         onConfirm={() => {
+          if (!isDraft) {
+            cancelApproved();
+            return;
+          }
           discardCart.mutate(order.id, {
             onSuccess: () => {
               setCancelling(false);

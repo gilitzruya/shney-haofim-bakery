@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { Card } from "@/components/app/card";
 import { CustomerOrderCard } from "@/components/admin/customer-order-card";
 import { DocumentStatusChip } from "@/components/admin/document-status-chip";
+import { OrderChangeChip } from "@/components/admin/order-change-chip";
 import type { AdminDocument } from "@/lib/admin/accounting";
 import { Chip, StatusChip } from "@/components/app/status-chip";
 import { findProduct, roundLabel } from "@/data/catalog";
@@ -98,6 +99,10 @@ function OrderRowCard({
                 <div className="truncate text-[14.5px] font-bold text-heading">{view.customerName}</div>
                 {view.order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
               </div>
+              {/* בשורה משלו — לידו לא היה נשאר מקום לשם הלקוח. */}
+              <div className="mt-1 flex empty:hidden">
+                <OrderChangeChip order={view.order} />
+              </div>
               <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
                 {showDate ? (
                   <span className="font-medium text-foreground">{formatDate(orderDate(view.order))}</span>
@@ -170,6 +175,7 @@ function OrdersTable({
                 <span className="flex items-center gap-1.5">
                   {v.customerName}
                   {v.order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
+                  <OrderChangeChip order={v.order} />
                 </span>
                 {v.order.branch ? (
                   <span className="block text-[11px] font-normal text-muted-foreground">סניף {v.order.branch.name}</span>

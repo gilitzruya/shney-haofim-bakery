@@ -12,9 +12,10 @@ import { Section } from "@/components/app/app-shell";
 import { EmptyState } from "@/components/app/card";
 import { FilterChips } from "@/components/app/tabs";
 import { ROUNDS, roundLabel } from "@/data/catalog";
+import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { useAdminOrdersForDateWithRecurring, useMaterializeRecurringOccurrence } from "@/hooks/use-recurring";
 import { useDocuments, useIssueDocuments, usePrintDocuments } from "@/hooks/use-documents";
-import type { AdminOrderView } from "@/hooks/use-orders";
+import { useAdminCancelledOrdersForDate, type AdminOrderView } from "@/hooks/use-orders";
 import { classifyForIssuing } from "@/lib/admin/accounting";
 import { shiftIso, tomorrowIso } from "@/lib/admin/dates";
 import { summarizeDay } from "@/lib/admin/selectors";
@@ -83,12 +84,16 @@ function AdminOrdersPage() {
   };
 
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
+  useOrdersRealtime();
+  const { views: cancelledViews } = useAdminCancelledOrdersForDate(date);
   const hydrated = !isLoading;
   const materialize = useMaterializeRecurringOccurrence();
-  const filtered = useMemo(
-    () => views.filter((v) => query.trim() === "" || v.customerName.includes(query.trim()) || !!v.order.branch?.name.includes(query.trim())),
-    [views, query],
-  );
+  const [filtered, filteredCancelled] = useMemo(() => {
+    const q = query.trim();
+    const matches = (v: AdminOrderView) =>
+      q === "" || v.customerName.includes(q) || !!v.order.branch?.name.includes(q);
+    return [views.filter(matches), cancelledViews.filter(matches)];
+  }, [views, cancelledViews, query]);
   const summary = summarizeDay(filtered, date);
 
   const groups = useMemo(
@@ -233,6 +238,20 @@ function AdminOrdersPage() {
               </section>
             ))
           )}
+          {/* החלטה 48: מוצגות כדי שהביטול לא ייעלם — לא בסיכום, בדוחות ובהפקת תעודות. */}
+          {hydrated && filteredCancelled.length > 0 ? (
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[15px] font-bold text-heading">הזמנות שבוטלו</h2>
+                <span className="text-[11.5px] text-muted-foreground">{filteredCancelled.length} הזמנות</span>
+              </div>
+              {listMode === "full" ? (
+                <AdminOrderDetailsList views={filteredCancelled} documentFor={latestDocFor} />
+              ) : (
+                <AdminOrderList views={filteredCancelled} documentFor={latestDocFor} />
+              )}
+            </section>
+          ) : null}
         </div>
       </Section>
 

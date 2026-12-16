@@ -17,6 +17,7 @@ import {
   deliveryNoteProblem,
   type AdminDocument,
 } from "@/lib/admin/accounting";
+import { formatCutoff, isCutoffPassed } from "@/lib/cutoff";
 import { formatDate, formatPrice, formatWeekday, orderNumberLabel } from "@/lib/format";
 
 interface DialogProps {
@@ -72,6 +73,13 @@ function IssueDeliveryNotesBody({ date, views, documents, onConfirm }: DialogPro
         <AlertDialogDescription>
           לתאריך אספקה {formatWeekday(date)}, {formatDate(date)}. התעודות נוצרות בריווחית ולא ניתן
           לבטל אותן מהאפליקציה.
+          {/* החלטה 46: עד שעת הסגירה הלקוח עוד יכול לשנות — תעודה נועלת את ההזמנה בפניו. */}
+          {isCutoffPassed(date) ? null : (
+            <span className="mt-1.5 block font-semibold text-destructive">
+              שעת הסגירה ({formatCutoff(date)}) עוד לא עברה — לקוחות עדיין יכולים לשנות הזמנות. הפקת
+              תעודה נועלת את ההזמנה בפני הלקוח.
+            </span>
+          )}
         </AlertDialogDescription>
       </AlertDialogHeader>
 

@@ -20,6 +20,7 @@ import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { NotOrderedCard } from "@/components/admin/not-ordered-card";
 import { Section } from "@/components/app/app-shell";
 import { Chip } from "@/components/app/status-chip";
+import { OrderChangeChip } from "@/components/admin/order-change-chip";
 import { orderDate, useAdminStalledDrafts, useRecentAdminOrders } from "@/hooks/use-orders";
 import { useAdminOrdersForDateWithRecurring } from "@/hooks/use-recurring";
 import { useAdminOrderDrafts, useDeleteAdminOrderDraft, type AdminOrderDraft } from "@/hooks/use-admin-drafts";
@@ -84,12 +85,16 @@ function AdminHomePage() {
 
   const recentIntake = useMemo(
     () =>
-      recentViews.map((view) => ({
-        view,
-        day: intakeDayLabel(view.order.createdAt),
-        time: formatIsraelTime(view.order.createdAt),
-        isNew: isNewOrder(view.order.createdAt, nowMs),
-      })),
+      recentViews.map((view) => {
+        // הזמנה שהלקוח שינה עולה בפיד לפי זמן השינוי (`feed_at`, החלטה 46) — וגם השעה המוצגת.
+        const at = view.order.customerEditedAt ?? view.order.createdAt;
+        return {
+          view,
+          day: intakeDayLabel(at),
+          time: formatIsraelTime(at),
+          isNew: isNewOrder(view.order.createdAt, nowMs),
+        };
+      }),
     [recentViews, nowMs],
   );
   const [intakeExpanded, setIntakeExpanded] = useState(false);
@@ -150,12 +155,16 @@ function AdminHomePage() {
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-[13.5px] font-semibold text-foreground">{view.customerName}</span>
-                      {isNew ? <Chip tone="accent">חדש</Chip> : null}
+                      {/* הלקוח שינה אותה או שבוטלה — הסימון (בשורה משלו) במקום "חדש". */}
+                      {isNew && !view.order.customerEditedAt && view.order.status !== "cancelled" ? <Chip tone="accent">חדש</Chip> : null}
                     </span>
                     <span className="text-[11px] text-muted-foreground">
                       {orderNumberLabel(view.order.number)} ל{formatWeekday(orderDate(view.order))}{" "}
                       · {formatShortDateNumeric(orderDate(view.order))}
                       {view.order.branch ? ` · סניף ${view.order.branch.name}` : null}
+                    </span>
+                    <span className="flex empty:hidden">
+                      <OrderChangeChip order={view.order} />
                     </span>
                   </span>
                   <span className="shrink-0 whitespace-nowrap text-[12px] text-muted-foreground tabular-nums">

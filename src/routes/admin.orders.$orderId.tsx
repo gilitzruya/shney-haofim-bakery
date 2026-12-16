@@ -18,21 +18,27 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
-import { FormField, TextArea } from "@/components/app/form-controls";
+import { BranchPicker, FormField, TextArea, TextInput } from "@/components/app/form-controls";
 import { ProductPlaceholder, QuantityStepper } from "@/components/app/product-card";
 import { StatusChip } from "@/components/app/status-chip";
-import { findProduct, roundLabel } from "@/data/catalog";
-import { useAdminOrderView, useAdminUpdateOrderLines, useCancelOrder, useRestoreOrder, orderDate, type AdminOrderView, type CartLineInput } from "@/hooks/use-orders";
-import { useCustomerPriceMap } from "@/hooks/use-customers";
+import { findProduct, roundLabel, ROUNDS, type RoundId } from "@/data/catalog";
+import { useAdminOrderView, useAdminUpdateOrderLines, useCancelOrder, useRestoreOrder, isMovedOccurrence, orderDate, type AdminOrderView, type CartLineInput } from "@/hooks/use-orders";
+import { useCustomer, useCustomerPriceMap } from "@/hooks/use-customers";
+import { useSameDayOrder } from "@/hooks/use-same-day-order";
 import {
   useAdminOrdersForDateWithRecurring,
   useMaterializeRecurringOccurrence,
   parseVirtualOrderId,
 } from "@/hooks/use-recurring";
 import { DocumentStatusChip } from "@/components/admin/document-status-chip";
+import { formatCutoff, isCutoffPassed } from "@/lib/cutoff";
+import { OrderChangeChip } from "@/components/admin/order-change-chip";
+import { RoundPicker } from "@/components/admin/order-lines-editor";
+import { SameDayOrderNotice } from "@/components/admin/same-day-order-notice";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
 import { deliveryNoteProblem, latestIssuedDeliveryNote } from "@/lib/admin/accounting";
+import { isoFromToday } from "@/lib/admin/dates";
 import { priceFor } from "@/lib/admin/pricing";
 import { errorMessage } from "@/lib/error-message";
 import { clampQty, formatLongDate, formatPhone, formatPrice, formatQty, orderNumberLabel } from "@/lib/format";
@@ -137,6 +143,9 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
   const [editing, setEditing] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [note, setNote] = useState("");
+  const [moveDate, setMoveDate] = useState("");
+  const [moveRound, setMoveRound] = useState<RoundId>(view.order.round);
+  const [moveBranchId, setMoveBranchId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSave, setConfirmSave] = useState(false);
@@ -149,6 +158,26 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
   const doc = documents.find((d) => d.orderId === orderId && d.type === "delivery_note");
   const issuedDoc = latestIssuedDeliveryNote(documents, orderId);
   const isCancelled = order.status === "cancelled";
+  const movedAway = isMovedOccurrence(order);
+  const { view: mergedInto } = useAdminOrderView(order.mergedIntoOrderId ?? undefined);
+
+  // העברה ליום/סבב/סניף אחר (החלטה 47). הסבב והסניף הנוכחיים נשארים לבחירה גם אם כבר לא פעילים.
+  const { customer } = useCustomer(order.customerId);
+  const currentBranchId = order.branch?.id ?? null;
+  const branches = (customer?.branches ?? []).filter((b) => b.active || b.id === currentBranchId);
+  const rounds = ROUNDS.filter((r) => r.id === order.round || customer?.allowedRounds.includes(r.id));
+  const dateChanged = moveDate !== order.date;
+  const moved = editing && (dateChanged || moveRound !== order.round || moveBranchId !== currentBranchId);
+  const sameDay = useSameDayOrder({
+    customerId: order.customerId,
+    date: moveDate || orderDate(order),
+    round: moveRound,
+    branchId: moveBranchId,
+    excludeOrderId: orderId,
+    isRecurring: order.source === "recurring",
+  });
+  const sameDayOrder = moved ? sameDay.existing : undefined;
+  const mergeTarget = sameDay.mergeBlock === null ? sameDayOrder : undefined;
 
   /** מריץ פעולה על ההזמנה האמיתית. במופע קבוע ההזמנה נוצרת כאן, ובסוף עוברים אליה — גם אם
    * הפעולה עצמה נכשלה, כדי שיראו מה נוצר ויוכלו לנסות שוב. */
@@ -186,7 +215,11 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
   /** בעריכה: מחיר חי (מחירון הלקוח) לתצוגה מקדימה. שלא בעריכה: ה-snapshot של ההזמנה.
    * מוצר שנמחק מהקטלוג אחרי שנכנס להזמנה שומר את ה-snapshot שלו (שם, מק"ט, מחיר) — אחרת השמירה
    * הייתה כותבת אותו בלי שם ובמחיר 0. */
-  const currentLines: CartLineInput[] = editing
+  const linesChanged =
+    Object.values(quantities).filter((qty) => qty > 0).length !== order.lines.length ||
+    order.lines.some((l) => quantities[l.productId] !== l.qty);
+  // שינוי תאריך/הערה בלבד לא מתמחר מחדש את ההזמנה.
+  const currentLines: CartLineInput[] = editing && linesChanged
     ? Object.entries(quantities)
         .filter(([, qty]) => qty > 0)
         .flatMap(([productId, qty]): CartLineInput[] => {
@@ -217,6 +250,9 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
     for (const l of order.lines) map[l.productId] = l.qty;
     setQuantities(map);
     setNote(order.note ?? "");
+    setMoveDate(orderDate(order));
+    setMoveRound(order.round);
+    setMoveBranchId(currentBranchId);
     setAdding(false);
     setEditing(true);
   };
@@ -244,23 +280,40 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
     return { added, removed, changed, originalCount: order.lines.length, newCount: currentLines.length };
   };
 
-  const save = () => {
+  const save = (mergeIntoId?: string) => {
     setConfirmSave(false);
     void runOnOrder(async (id) => {
-      await updateLines.mutateAsync({
+      const resultId = await updateLines.mutateAsync({
         orderId: id,
+        // מופע קבוע שמומש הרגע — המסך עוד לא ראה את ההזמנה האמיתית.
+        expectedUpdatedAt: realize ? null : order.updatedAt,
         lines: currentLines,
         ...(noteChanged ? { note: note.trim() } : {}),
+        ...(moved ? { move: { date: moveDate, round: moveRound, branchId: moveBranchId } } : {}),
+        mergeIntoId,
       });
       setEditing(false);
+      if (mergeIntoId) {
+        toast.success("ההזמנות אוחדו. הלקוח יראה את השינוי");
+        void navigate({ to: "/admin/orders/$orderId", params: { orderId: resultId } });
+        return;
+      }
       toast.success("ההזמנה עודכנה. הלקוח יראה את השינוי");
     }, "שמירת השינויים נכשלה");
   };
 
   const promptSave = () => {
+    if (!moveDate) {
+      toast.error("יש לבחור תאריך אספקה");
+      return;
+    }
+    if (dateChanged && moveDate < isoFromToday(0)) {
+      toast.error("תאריך האספקה שנבחר כבר עבר");
+      return;
+    }
     const { added, removed, changed } = saveSummary();
     // מופע קבוע בלי שינוי — לא מנתקים אותו מההזמנה הקבועה.
-    if (isVirtual && !noteChanged && added.length + removed.length + changed.length === 0) {
+    if (isVirtual && !moved && !noteChanged && added.length + removed.length + changed.length === 0) {
       setEditing(false);
       toast.info("לא היו שינויים לשמור");
       return;
@@ -317,6 +370,11 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
             <span className="text-[14.5px] font-bold text-heading">{formatLongDate(orderDate(order))}</span>
             {isVirtual ? null : <StatusChip status={order.status} />}
           </div>
+          {isVirtual ? null : (
+            <div className="mt-1.5 flex">
+              <OrderChangeChip order={order} withTime />
+            </div>
+          )}
           <div className="mt-1.5 text-[12px] text-muted-foreground">
             {order.number === null ? null : (
               <>
@@ -355,9 +413,29 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
 
         {editing ? (
           <Card className="mt-3">
-            <FormField label="הערה להזמנה">
-              <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערות אספקה…" />
-            </FormField>
+            <div className="flex flex-col gap-2">
+              <div className="text-[12px] font-semibold text-muted-foreground">תאריך אספקה</div>
+              <TextInput
+                type="date"
+                value={moveDate}
+                min={isoFromToday(0)}
+                onChange={(e) => setMoveDate(e.target.value)}
+                aria-label="תאריך אספקה"
+              />
+            </div>
+            {branches.length > 0 ? (
+              <div className="mt-3">
+                <BranchPicker branches={branches} value={moveBranchId} onChange={setMoveBranchId} />
+              </div>
+            ) : null}
+            <div className="mt-3">
+              <RoundPicker rounds={rounds} value={moveRound} onChange={setMoveRound} />
+            </div>
+            <div className="mt-3">
+              <FormField label="הערה להזמנה">
+                <TextArea value={note} onChange={(e) => setNote(e.target.value)} placeholder="הערות אספקה…" />
+              </FormField>
+            </div>
           </Card>
         ) : order.note ? (
           <Card className="mt-3 bg-card-muted">
@@ -526,19 +604,37 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
 
         {editing || !isCancelled ? null : (
           <div className="mt-4 flex flex-col gap-2 rounded-[16px] border border-destructive bg-destructive-bg p-3.5">
-            <span className="text-[13.5px] font-bold text-destructive">ההזמנה בוטלה</span>
+            <span className="text-[13.5px] font-bold text-destructive">
+              {movedAway
+                ? "האספקה הועברה ליום אחר"
+                : `ההזמנה בוטלה ${order.cancelledByCustomer ? "ע״י הלקוח" : "ע״י המאפייה"}`}
+            </span>
+            {order.mergedIntoOrderId ? (
+              <span className="text-[11.5px] text-foreground">
+                המוצרים שלה נוספו להזמנה אחרת, וכדאי לבדוק אותה לפני שחזור.{" "}
+                <Link
+                  to="/admin/orders/$orderId"
+                  params={{ orderId: order.mergedIntoOrderId }}
+                  className="font-semibold text-primary"
+                >
+                  {mergedInto ? `ל${orderNumberLabel(mergedInto.order.number)}` : "להזמנה"}
+                </Link>
+              </span>
+            ) : null}
             <span className="text-[11.5px] text-muted-foreground">
-              ההזמנה אינה נכללת בדוחות הייצור והחלוקה. אפשר לשחזר אותה במידת הצורך.
+              ההזמנה אינה נכללת בדוחות הייצור והחלוקה.{movedAway ? "" : " אפשר לשחזר אותה במידת הצורך."}
             </span>
             {issuedDoc ? (
               <span className="text-[11.5px] text-destructive">
                 להזמנה הופקה תעודת משלוח {issuedDoc.number} — יש לבטל אותה ידנית בריווחית.
               </span>
             ) : null}
-            <Button variant="secondary" size="lg" className="w-full md:w-auto" onClick={doRestore}>
-              <RotateCcw className="size-4" />
-              שחזור ההזמנה
-            </Button>
+            {movedAway ? null : (
+              <Button variant="secondary" size="lg" className="w-full md:w-auto" onClick={doRestore}>
+                <RotateCcw className="size-4" />
+                שחזור ההזמנה
+              </Button>
+            )}
           </div>
         )}
 
@@ -557,6 +653,30 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
               <span className="block">
                 ההזמנה של {view.customerName} לתאריך {formatLongDate(orderDate(order))} תעודכן.
               </span>
+              {moved && moveDate ? (
+                <span className="mt-1.5 block font-semibold text-foreground">
+                  מועד חדש: {formatLongDate(moveDate)} · {roundLabel(moveRound)}
+                  {moveBranchId ? ` · סניף ${branches.find((b) => b.id === moveBranchId)?.name ?? ""}` : null}
+                </span>
+              ) : null}
+              {sameDayOrder ? (
+                <SameDayOrderNotice
+                  existing={sameDayOrder}
+                  mergeBlock={sameDay.mergeBlock}
+                  issuedNumber={sameDay.issuedNumber}
+                />
+              ) : null}
+              {moved && dateChanged && order.recurringId ? (
+                <span className="mt-1.5 block">
+                  רק האספקה הזו עוברת. היא תתנתק מההזמנה הקבועה, ושאר האספקות ימשיכו כרגיל.
+                </span>
+              ) : null}
+              {moved && issuedDoc ? (
+                <span className="mt-1.5 block text-destructive">
+                  תעודת המשלוח {issuedDoc.number} תישאר בריווחית עם המועד הקודם — יש לבטל אותה שם ידנית
+                  ולהפיק חדשה.
+                </span>
+              ) : null}
               {(() => {
                 const summary = saveSummary();
                 const parts = [];
@@ -564,7 +684,7 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
                 if (summary.removed.length) parts.push(`${summary.removed.length} פריטים הוסרו`);
                 if (summary.changed.length) parts.push(`${summary.changed.length} פריטים שונו בכמות`);
                 if (noteChanged) parts.push("ההערה עודכנה");
-                if (parts.length === 0) parts.push("לא זוהו שינויים");
+                if (parts.length === 0) parts.push(moved ? "המוצרים לא השתנו" : "לא זוהו שינויים");
                 return (
                   <span className="mt-1.5 block">
                     {parts.join(" · ")} ({summary.originalCount} פריטים → {summary.newCount} פריטים)
@@ -575,7 +695,26 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:justify-start">
             <AlertDialogCancel>חזרה</AlertDialogCancel>
-            <AlertDialogAction onClick={save}>אישור השינויים</AlertDialogAction>
+            {mergeTarget ? (
+              <>
+                <AlertDialogAction
+                  className="border border-primary bg-primary-soft text-primary hover:bg-primary-soft"
+                  onClick={() => save()}
+                >
+                  להשאיר נפרדות
+                </AlertDialogAction>
+                <AlertDialogAction
+                  disabled={currentLines.length === 0}
+                  onClick={() => save(mergeTarget.order.id)}
+                >
+                  איחוד ל{orderNumberLabel(mergeTarget.order.number)}
+                </AlertDialogAction>
+              </>
+            ) : (
+              <AlertDialogAction disabled={moved && sameDay.isLoading} onClick={() => save()}>
+                אישור השינויים
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -591,6 +730,13 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
                 {formatLongDate(orderDate(order))}: {view.itemsCount} מוצרים, {formatPrice(view.total)} לפני מע״מ.
               </span>
               {issueProblem ? <span className="mt-1.5 block text-destructive">{issueProblem}</span> : null}
+              {/* החלטה 46: עד שעת הסגירה הלקוח עוד יכול לשנות — התעודה נועלת את ההזמנה בפניו. */}
+              {isCutoffPassed(orderDate(order)) ? null : (
+                <span className="mt-1.5 block font-semibold text-destructive">
+                  שעת הסגירה ({formatCutoff(orderDate(order))}) עוד לא עברה — הלקוח עדיין יכול לשנות את
+                  ההזמנה. הפקת התעודה תנעל אותה בפניו.
+                </span>
+              )}
               {issuedDoc ? (
                 <span className="mt-1.5 block">
                   התעודה הקודמת ({issuedDoc.number}) לא מתבטלת אוטומטית — יש לבטל אותה ידנית בריווחית.

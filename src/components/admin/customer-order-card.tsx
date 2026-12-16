@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ChevronLeft, MapPin, Phone } from "lucide-react";
 
 import { DocumentStatusChip } from "@/components/admin/document-status-chip";
+import { OrderChangeChip } from "@/components/admin/order-change-chip";
 import { Chip, StatusChip } from "@/components/app/status-chip";
 import { roundLabel, type Unit } from "@/data/catalog";
 import type { AdminOrderView } from "@/hooks/use-orders";
@@ -53,6 +54,11 @@ export function CustomerOrderCard({
           </div>
           {orderDetails ? <StatusChip status={order.status} /> : null}
         </div>
+        {orderDetails ? (
+          <div className="mt-1 flex empty:hidden">
+            <OrderChangeChip order={order} />
+          </div>
+        ) : null}
         {orderDetails ? (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
             {order.branch ? <span>סניף {order.branch.name}</span> : null}

@@ -18,6 +18,7 @@ import { useCatalog } from "@/hooks/use-catalog";
 import { activeBranches, useMyCustomer, useMyPrices } from "@/hooks/use-customers";
 import { useServerClock } from "@/hooks/use-server-clock";
 import {
+  useApplyOrderEdit,
   useCartOrder,
   useConfirmOrder,
   useDiscardCart,
@@ -26,12 +27,13 @@ import {
   useSetCartDateRound,
   useSetCartNote,
   useUpsertCartLine,
+  type Order,
 } from "@/hooks/use-orders";
 import { useCreateRecurring, useUpdateRecurringLines } from "@/hooks/use-recurring";
 import { priceFor } from "@/lib/admin/pricing";
 import { formatCutoff, israelNow, isCutoffPassed } from "@/lib/cutoff";
 import { errorMessage } from "@/lib/error-message";
-import { formatDate, formatPrice, formatQty, weekdaysLabel } from "@/lib/format";
+import { formatDate, formatPrice, formatQty, orderNumberLabel, weekdaysLabel } from "@/lib/format";
 import { recentlyOrderedProductIds } from "@/lib/recent-products";
 import { linesFromQuantities, useRecurringDraft } from "@/store/recurring-draft";
 
@@ -282,6 +284,48 @@ function RecurringSummaryPage() {
 /* הזמנה חד-פעמית — DB-backed.                                             */
 /* ---------------------------------------------------------------------- */
 
+/** ההזמנה המאושרת של הלקוח ליום+סבב+סניף, שאליה המוצרים יתווספו (החלטה 46) — כמו
+ * `fn_find_merge_target` בשרת, שמכריע בפועל: לא מהזמנה קבועה, לא ההזמנה שעורכים. */
+function findMergeTarget(
+  orders: Order[],
+  date: string,
+  round: RoundId,
+  branchId: string | null,
+  excludeIds: (string | null)[],
+): Order | undefined {
+  return orders
+    .filter(
+      (o) =>
+        o.status === "approved" &&
+        o.source !== "recurring" &&
+        o.date === date &&
+        o.round === round &&
+        (o.branch?.id ?? null) === branchId &&
+        !excludeIds.includes(o.id),
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+}
+
+/** מוצרים שנמצאים בשתי ההזמנות — הכמויות יתחברו (הוחלט 14.12), ומציגים את זה מראש. */
+function MergedQuantities({ target, lines }: { target: Order; lines: Order["lines"] }) {
+  const shared = lines.flatMap((line) => {
+    const existing = target.lines.find((l) => l.productId === line.productId);
+    return existing ? [{ line, existing }] : [];
+  });
+  if (shared.length === 0) return null;
+  return (
+    <div className="space-y-1 text-[12.5px] text-muted-foreground">
+      <div className="font-semibold text-foreground">מוצרים שכבר בהזמנה — הכמויות יתחברו:</div>
+      {shared.map(({ line, existing }) => (
+        <div key={line.productId}>
+          {line.productName}: {formatQty(existing.qty, existing.unit)} + {formatQty(line.qty, line.unit)} ={" "}
+          <span className="font-semibold text-foreground">{formatQty(existing.qty + line.qty, line.unit)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 
 function OrderSummaryPage() {
   useServerClock();
@@ -294,6 +338,7 @@ function OrderSummaryPage() {
   const discardCart = useDiscardCart();
   const setDateRound = useSetCartDateRound();
   const confirmOrder = useConfirmOrder();
+  const applyEdit = useApplyOrderEdit();
   const { auth } = Route.useRouteContext();
   const { orders: myOrders } = useMyOrders();
   const myPrices = useMyPrices();
@@ -315,6 +360,9 @@ function OrderSummaryPage() {
   }, [cart?.id, orderId]);
   const { order, isLoading: orderLoading } = useOrder(orderId ?? undefined);
   const isLoading = cartLoading || (!!orderId && orderLoading);
+  // טיוטת עותק של הזמנה מאושרת (החלטה 46) — אותו מסך, ובסוף "שמירת השינויים" על ההזמנה המקורית.
+  const { order: editedOrder } = useOrder(order?.editOfOrderId ?? undefined);
+  const isEdit = !!order?.editOfOrderId;
 
   const [note, setNoteLocal] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -422,9 +470,15 @@ function OrderSummaryPage() {
     );
   };
 
+  const editOfOrderId = order.editOfOrderId;
+  const backToEditedOrder = () => {
+    if (editOfOrderId) void navigate({ to: "/orders/$orderId", params: { orderId: editOfOrderId }, replace: true });
+  };
+
+  // בעריכה: "ביטול השינויים" — העותק נמחק וחוזרים להזמנה כפי שהייתה.
   const doDiscard = () => {
     discardCart.mutate(order.id, {
-      onSuccess: () => navigate({ to: "/catalog", search: { copy: 1 } as never }),
+      onSuccess: () => (isEdit ? backToEditedOrder() : navigate({ to: "/catalog", search: { copy: 1 } as never })),
     });
   };
 
@@ -433,19 +487,30 @@ function OrderSummaryPage() {
     setSubmitting(true);
     try {
       await setNote.mutateAsync({ orderId: order.id, note: noteValue });
-      await confirmOrder.mutateAsync(order.id);
+      // המזהה שהשרת מחזיר הוא ההזמנה שבה המוצרים נמצאים בסוף — גם כשנוספו להזמנה קיימת ליום.
+      const resultId = isEdit ? await applyEdit.mutateAsync(order.id) : await confirmOrder.mutateAsync(order.id);
       setConfirming(false);
-      if (auth?.isDemo) {
+      const mergedIntoExisting = isEdit ? resultId !== editOfOrderId : resultId !== order.id;
+      if (auth?.isDemo && !isEdit) {
         toast.success("הזמנת ההדגמה נקלטה בהצלחה", {
           description: "זוהי הזמנה לצורכי הדגמה בלבד. ההזמנה לא תיכלל בדוחות התפעוליים ובהפקת מסמכים.",
         });
+      } else if (mergedIntoExisting) {
+        toast.success("המוצרים נוספו להזמנה הקיימת ליום הזה");
       } else {
-        toast.success("ההזמנה אושרה ונשלחה למאפייה");
+        toast.success(isEdit ? "השינויים נשמרו" : "ההזמנה אושרה ונשלחה למאפייה");
       }
-      navigate({ to: "/orders/$orderId", params: { orderId: order.id } });
+      navigate({ to: "/orders/$orderId", params: { orderId: resultId } });
     } catch (err) {
       setConfirming(false);
-      setBlocked(errorMessage(err, "אישור ההזמנה נכשל"));
+      const message = errorMessage(err, isEdit ? "שמירת השינויים נכשלה" : "אישור ההזמנה נכשל");
+      // ההזמנה השתנתה מאז שהעותק נפתח (למשל בעל המאפייה ערך אותה) — העותק כבר לא רלוונטי.
+      if (isEdit && message.includes("פתחו את העריכה מחדש")) {
+        toast.error(message);
+        doDiscard();
+        return;
+      }
+      setBlocked(message);
     } finally {
       setSubmitting(false);
     }
@@ -455,6 +520,11 @@ function OrderSummaryPage() {
     const now = israelNow();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const maxDate = new Date(today.getFullYear(), today.getMonth() + 2, today.getDate());
+    const pickedRound: RoundId = askRound ? pickRound : "morning";
+    const pickedBranchId = askBranch ? pickBranch : null;
+    const mergeTarget = pickDate
+      ? findMergeTarget(myOrders, pickDate, pickedRound, pickedBranchId, [order.id, editOfOrderId])
+      : undefined;
 
     return (
       <AppShell
@@ -485,7 +555,15 @@ function OrderSummaryPage() {
 
           {pickDate ? (
             <div className="mt-4 rounded-xl border border-border bg-card-muted p-3.5 text-[12.5px] text-muted-foreground">
-              האספקה תתבצע ביום {formatDate(pickDate)}. ניתן לעדכן את ההזמנה עד יום לפני המועד בשעה 12:00.
+              האספקה תתבצע ביום {formatDate(pickDate)}. ניתן לשנות או לבטל את ההזמנה עד {formatCutoff(pickDate)}.
+            </div>
+          ) : null}
+
+          {mergeTarget ? (
+            <div className="mt-3 rounded-xl border border-primary/30 bg-primary-soft p-3.5 text-[12.5px] font-semibold text-foreground">
+              {mergeTarget.customerEditLock === "document"
+                ? `ל${orderNumberLabel(mergeTarget.number)} ליום הזה כבר הופקה תעודת משלוח. לתוספות יש לפנות למאפייה.`
+                : `כבר יש לך ${orderNumberLabel(mergeTarget.number)} ליום הזה — המוצרים יתווספו אליה.`}
             </div>
           ) : null}
 
@@ -525,37 +603,46 @@ function OrderSummaryPage() {
                   setBlocked(`ההזמנות ל${formatDate(pickDate)} נסגרו ב${formatCutoff(pickDate)}. יש לבחור מועד אחר.`);
                   return;
                 }
+                // השרת חוסם בכל מקרה — כאן רק חוסכים ללקוח את הניסיון.
+                if (mergeTarget?.customerEditLock === "document") {
+                  setBlocked(
+                    `ל${orderNumberLabel(mergeTarget.number)} ליום הזה כבר הופקה תעודת משלוח. לתוספות יש לפנות למאפייה.`,
+                  );
+                  return;
+                }
                 setDateRound.mutate(
                   {
                     orderId: order.id,
                     date: pickDate,
-                    round: askRound ? pickRound : "morning",
-                    branchId: askBranch ? pickBranch : null,
+                    round: pickedRound,
+                    branchId: pickedBranchId,
                   },
                   { onSuccess: () => setConfirming(true) },
                 );
               }}
             >
-              אישור ההזמנה
+              {isEdit ? "שמירת השינויים" : "אישור ההזמנה"}
             </Button>
           </div>
         </div>
 
         <Modal
           open={confirming}
-          title="לאשר את ההזמנה?"
+          title={isEdit ? "לשמור את השינויים?" : "לאשר את ההזמנה?"}
           description={`סה״כ ${formatPrice(total)} (לפני מע״מ)${pickDate ? ` · ${formatDate(pickDate)}` : ""}${
             askBranch && pickedBranchName ? ` · סניף ${pickedBranchName}` : ""
-          }`}
-          confirmLabel="אישור"
+          }${mergeTarget ? ` · המוצרים יתווספו ל${orderNumberLabel(mergeTarget.number)} שכבר קיימת ליום הזה` : ""}`}
+          confirmLabel={isEdit ? "שמירה" : "אישור"}
           loading={submitting}
           onConfirm={() => void confirm()}
           onClose={() => setConfirming(false)}
-        />
+        >
+          {mergeTarget ? <MergedQuantities target={mergeTarget} lines={lines} /> : null}
+        </Modal>
 
         <Modal
           open={blocked !== null}
-          title="לא ניתן לאשר את ההזמנה"
+          title={isEdit ? "לא ניתן לשמור את השינויים" : "לא ניתן לאשר את ההזמנה"}
           description={blocked ?? undefined}
           onClose={() => setBlocked(null)}
         >
@@ -576,7 +663,9 @@ function OrderSummaryPage() {
     <AppShell
       topBar={
         <AppHeader>
-          <PageTitleBar title="סיכום ההזמנה" />
+          <PageTitleBar
+            title={isEdit ? `עריכת ${editedOrder ? orderNumberLabel(editedOrder.number) : "הזמנה"}` : "סיכום ההזמנה"}
+          />
           <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-border px-3.5 py-2 md:px-5">
             <h2 className="text-[15px] font-bold text-foreground">פריטי ההזמנה</h2>
             <button
@@ -670,7 +759,7 @@ function OrderSummaryPage() {
           onClick={doDiscard}
           className="mt-3 w-full rounded-xl border border-border bg-transparent py-2.5 text-[12.5px] font-semibold text-muted-foreground"
         >
-          ביטול ההזמנה
+          {isEdit ? "ביטול השינויים" : "ביטול ההזמנה"}
         </button>
       </Section>
 
@@ -697,7 +786,7 @@ function OrderSummaryPage() {
               setStep("date");
             }}
           >
-            אישור ההזמנה
+            {isEdit ? "שמירת השינויים" : "אישור ההזמנה"}
           </Button>
         </div>
       </div>

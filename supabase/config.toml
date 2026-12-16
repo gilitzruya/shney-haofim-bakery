@@ -279,6 +279,7 @@ max_frequency = "5s"
 972500000003 = "123456"
 972500000004 = "123456"
 972500000005 = "123456"
+972500000006 = "123456"
 
 # Configure logged in session timeouts.
 # [auth.sessions]
