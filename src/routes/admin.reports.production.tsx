@@ -9,6 +9,7 @@ import { Section } from "@/components/app/app-shell";
 import { EmptyState } from "@/components/app/card";
 import { FilterChips } from "@/components/app/tabs";
 import { DEPARTMENTS, ROUNDS, roundLabel, type DepartmentId, type RoundId } from "@/data/catalog";
+import { useOrdersRealtime } from "@/hooks/use-orders-realtime";
 import { useAdminOrdersForDateWithRecurring } from "@/hooks/use-recurring";
 import { tomorrowIso } from "@/lib/admin/dates";
 import { DEFAULT_PAPER, PAPER_CHIPS, type PaperSize } from "@/lib/admin/print-page";
@@ -48,6 +49,7 @@ function ProductionReportPage() {
   const [paper, setPaper] = useState<PaperSize>(DEFAULT_PAPER);
 
   const { views, isLoading } = useAdminOrdersForDateWithRecurring(date);
+  useOrdersRealtime();
   const hydrated = !isLoading;
   const filtered = useMemo(
     () => views.filter((v) => round === "all" || v.order.round === round),

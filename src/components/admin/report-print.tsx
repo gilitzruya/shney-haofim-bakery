@@ -1,22 +1,60 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+
 import { roundLabel, type RoundId } from "@/data/catalog";
 import { sheetClasses, type PageSpec } from "@/lib/admin/print-page";
-import { formatDate, formatWeekday } from "@/lib/format";
+import { isCutoffPassed, serverNowMs } from "@/lib/cutoff";
+import { formatDate, formatIsraelDayTime, formatWeekday } from "@/lib/format";
 
 /**
  * רכיבים משותפים לגיליונות ההדפסה (PRD §4.10–4.11, החלטות 32, 40): הגיליון עצמו בגודל הדף
  * שנבחר, דף בגובה דף מודפס עם מקום להערות בתחתית, ותווית סבב בולטת לכותרת.
  */
 
+/** רגע ההדפסה (ISO, שעון השרת) לכל הדפים בגיליון. null — לפני הטעינה בדפדפן. */
+const PrintedAtContext = createContext<string | null>(null);
+
+/** הרגע שבו נפתחה ההדפסה, ולא שבו נטען המסך — דוח יכול להישאר פתוח שעות. */
+function usePrintedAt(): string | null {
+  const [printedAt, setPrintedAt] = useState<string | null>(null);
+  useEffect(() => {
+    const stamp = () => setPrintedAt(new Date(serverNowMs()).toISOString());
+    // flushSync: הדפדפן מצלם את הדף מיד אחרי האירוע, לפני רינדור רגיל.
+    const onBeforePrint = () => flushSync(stamp);
+    stamp();
+    window.addEventListener("beforeprint", onBeforePrint);
+    return () => window.removeEventListener("beforeprint", onBeforePrint);
+  }, []);
+  return printedAt;
+}
+
+/**
+ * "הודפס: 16.12 · 18:05" בכותרת כל דף (החלטה 50), ולפני שעת הסגירה — גם שהדף עוד לא סופי.
+ * שורה נמוכה שנכנסת בגובה הקיים של הכותרת, כך שהחלוקה לדפים לא משתנה.
+ */
+export function PrintStamp({ date }: { date: string }) {
+  const printedAt = useContext(PrintedAtContext);
+  if (!printedAt) return null;
+  return (
+    <div className="text-[9pt] leading-none whitespace-nowrap">
+      הודפס: {formatIsraelDayTime(printedAt)}
+      {isCutoffPassed(date) ? null : (
+        <span className="font-bold"> · לפני שעת הסגירה, ייתכנו שינויים</span>
+      )}
+    </div>
+  );
+}
+
 /** גיליון דוח: מוצג רק בהדפסה, בגודל ובכיוון של `spec` (styles.css בוחר את @page לפי המחלקות). */
 export function ReportSheet({ spec, children }: { spec: PageSpec; children: ReactNode }) {
+  const printedAt = usePrintedAt();
   return (
     <div
       className={`report-sheet hidden print:block print:bg-white ${sheetClasses(spec)}`}
       dir="rtl"
       style={{ backgroundColor: "#fff" }}
     >
-      {children}
+      <PrintedAtContext.Provider value={printedAt}>{children}</PrintedAtContext.Provider>
     </div>
   );
 }
@@ -75,7 +113,7 @@ export function RoundBadge({ round }: { round: RoundId }) {
 
 /**
  * כותרת דף בדפי הליקוט: הסבב, מה בדף, התאריך והסינון (אם יש — שלא יחשבו שזה כל היום), ובצד
- * השני המונים, "דף X מתוך Y" ו-`extra`.
+ * השני המונים, "דף X מתוך Y", `extra` ושעת ההדפסה.
  */
 export function PickingPageHeader({
   round,
@@ -106,12 +144,15 @@ export function PickingPageHeader({
             {formatWeekday(date)}, {formatDate(date)}
           </span>
         </div>
-        <div className="flex items-center gap-3.5 text-[11pt] whitespace-nowrap">
-          <span>{counts}</span>
-          <span className="font-bold">
-            דף {index} מתוך {count}
-          </span>
-          {extra}
+        <div className="flex shrink-0 flex-col items-end">
+          <div className="flex items-center gap-3.5 text-[11pt] leading-[1.2] whitespace-nowrap">
+            <span>{counts}</span>
+            <span className="font-bold">
+              דף {index} מתוך {count}
+            </span>
+            {extra}
+          </div>
+          <PrintStamp date={date} />
         </div>
       </div>
       {/* שורה משלה, עד 2 שורות — מה נבחר במלואו. הגובה שמור בחישוב הדף (filterLineMm). */}

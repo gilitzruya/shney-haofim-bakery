@@ -1,5 +1,5 @@
 import { ROUNDS, type RoundId } from "@/data/catalog";
-import { ReportPage, ReportSheet, RoundBadge } from "@/components/admin/report-print";
+import { PrintStamp, ReportPage, ReportSheet, RoundBadge } from "@/components/admin/report-print";
 import type { PaperSize } from "@/lib/admin/print-page";
 import { isFriday, type DepartmentReport, type ProductionGroup } from "@/lib/admin/reports";
 import { formatDate, formatWeekday } from "@/lib/format";
@@ -71,8 +71,11 @@ export function BakingSheet({
                 {page.round !== "all" ? <RoundBadge round={page.round} /> : null}
                 <span className="text-[18pt] font-bold whitespace-nowrap">{page.title}</span>
               </div>
-              <div className="text-[12pt] whitespace-nowrap">
-                מאפיית שני האופים · {formatWeekday(date)}, {formatDate(date)}
+              <div className="flex flex-col items-end">
+                <div className="text-[12pt] leading-[1.2] whitespace-nowrap">
+                  מאפיית שני האופים · {formatWeekday(date)}, {formatDate(date)}
+                </div>
+                <PrintStamp date={date} />
               </div>
             </div>
 

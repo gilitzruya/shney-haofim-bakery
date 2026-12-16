@@ -413,12 +413,18 @@ export type Database = {
       }
       orders: {
         Row: {
+          admin_edited_at: string | null
           branch_id: string | null
+          cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
+          customer_edited_at: string | null
           customer_id: string
           delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
           id: string
+          merged_into_order_id: string | null
           note: string | null
           number: number
           recurring_id: string | null
@@ -426,14 +432,21 @@ export type Database = {
           source: Database["public"]["Enums"]["order_source"]
           status: Database["public"]["Enums"]["order_status"]
           updated_at: string
+          customer_edit_lock: string | null
         }
         Insert: {
+          admin_edited_at?: string | null
           branch_id?: string | null
+          cancelled_by_customer?: boolean
           created_at?: string
           created_by?: string | null
+          customer_edited_at?: string | null
           customer_id: string
           delivery_date?: string | null
+          edit_of_order_id?: string | null
+          feed_at?: string | null
           id?: string
+          merged_into_order_id?: string | null
           note?: string | null
           number?: never
           recurring_id?: string | null
@@ -443,12 +456,18 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          admin_edited_at?: string | null
           branch_id?: string | null
+          cancelled_by_customer?: boolean
           created_at?: string
           created_by?: string | null
+          customer_edited_at?: string | null
           customer_id?: string
           delivery_date?: string | null
+          edit_of_order_id?: string | null
+          feed_at?: string | null
           id?: string
+          merged_into_order_id?: string | null
           note?: string | null
           number?: never
           recurring_id?: string | null
@@ -470,6 +489,20 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_edit_of_order_id_fkey"
+            columns: ["edit_of_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_merged_into_order_id_fkey"
+            columns: ["merged_into_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
           {
@@ -644,13 +677,63 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      customer_edit_lock: {
+        Args: { "": Database["public"]["Tables"]["orders"]["Row"] }
+        Returns: {
+          error: true
+        } & "the function public.customer_edit_lock with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache"
+      }
+      fn_admin_lock_merge_target: {
+        Args: {
+          p_branch_id: string
+          p_customer_id: string
+          p_date: string
+          p_round: Database["public"]["Enums"]["round_id"]
+          p_target_id: string
+        }
+        Returns: undefined
+      }
+      fn_admin_merge_lines: {
+        Args: { p_lines: Json; p_target_id: string }
+        Returns: undefined
+      }
+      fn_append_note: {
+        Args: { p_added: string; p_existing: string }
+        Returns: string
+      }
+      fn_assert_new_products_available: {
+        Args: { p_lines: Json; p_order_id: string }
+        Returns: undefined
+      }
       fn_current_customer_id: { Args: never; Returns: string }
       fn_cutoff_at: { Args: { p_delivery_date: string }; Returns: string }
       fn_demo_customer_id: { Args: never; Returns: string }
+      fn_find_merge_target: {
+        Args: {
+          p_branch_id: string
+          p_customer_id: string
+          p_date: string
+          p_exclude_id: string
+          p_round: Database["public"]["Enums"]["round_id"]
+        }
+        Returns: string
+      }
       fn_is_admin: { Args: never; Returns: boolean }
       fn_materialize_recurring_occurrence_internal: {
         Args: { p_date: string; p_patch: Json; p_recurring_id: string }
         Returns: string
+      }
+      fn_merge_lines_into: {
+        Args: { p_customer_id: string; p_lines: Json; p_target_id: string }
+        Returns: undefined
+      }
+      fn_order_customer_lock: {
+        Args: { p_order: Database["public"]["Tables"]["orders"]["Row"] }
+        Returns: string
+      }
+      fn_raise_customer_lock: {
+        Args: { p_order_number: number; p_reason: string }
+        Returns: undefined
       }
       fn_recurring_occurrences: {
         Args: { p_date: string }
@@ -674,15 +757,199 @@ export type Database = {
       job_close_completed_orders: { Args: never; Returns: undefined }
       job_close_upcoming_recurring: { Args: never; Returns: undefined }
       job_expire_stale_drafts: { Args: never; Returns: undefined }
+      rpc_admin_add_to_order: {
+        Args: {
+          p_branch_id?: string
+          p_customer_id: string
+          p_delivery_date: string
+          p_lines: Json
+          p_note: string
+          p_round: Database["public"]["Enums"]["round_id"]
+          p_target_id: string
+        }
+        Returns: {
+          admin_edited_at: string | null
+          branch_id: string | null
+          cancelled_by_customer: boolean
+          created_at: string
+          created_by: string | null
+          customer_edited_at: string | null
+          customer_id: string
+          delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
+          id: string
+          merged_into_order_id: string | null
+          note: string | null
+          number: number
+          recurring_id: string | null
+          round: Database["public"]["Enums"]["round_id"]
+          source: Database["public"]["Enums"]["order_source"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rpc_admin_update_order: {
+        Args: {
+          p_branch_id?: string
+          p_delivery_date?: string
+          p_expected_updated_at?: string
+          p_lines: Json
+          p_merge_into_id?: string
+          p_note: string
+          p_order_id: string
+          p_round?: Database["public"]["Enums"]["round_id"]
+          p_set_note: boolean
+        }
+        Returns: {
+          admin_edited_at: string | null
+          branch_id: string | null
+          cancelled_by_customer: boolean
+          created_at: string
+          created_by: string | null
+          customer_edited_at: string | null
+          customer_id: string
+          delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
+          id: string
+          merged_into_order_id: string | null
+          note: string | null
+          number: number
+          recurring_id: string | null
+          round: Database["public"]["Enums"]["round_id"]
+          source: Database["public"]["Enums"]["order_source"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rpc_begin_delivery_note: { Args: { p_order_id: string }; Returns: string }
       rpc_confirm_order: {
         Args: { p_order_id: string }
         Returns: {
+          admin_edited_at: string | null
           branch_id: string | null
+          cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
+          customer_edited_at: string | null
           customer_id: string
           delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
           id: string
+          merged_into_order_id: string | null
+          note: string | null
+          number: number
+          recurring_id: string | null
+          round: Database["public"]["Enums"]["round_id"]
+          source: Database["public"]["Enums"]["order_source"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rpc_customer_apply_edit: {
+        Args: { p_draft_id: string }
+        Returns: {
+          admin_edited_at: string | null
+          branch_id: string | null
+          cancelled_by_customer: boolean
+          created_at: string
+          created_by: string | null
+          customer_edited_at: string | null
+          customer_id: string
+          delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
+          id: string
+          merged_into_order_id: string | null
+          note: string | null
+          number: number
+          recurring_id: string | null
+          round: Database["public"]["Enums"]["round_id"]
+          source: Database["public"]["Enums"]["order_source"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rpc_customer_cancel_order: {
+        Args: { p_expected_updated_at: string; p_order_id: string }
+        Returns: {
+          admin_edited_at: string | null
+          branch_id: string | null
+          cancelled_by_customer: boolean
+          created_at: string
+          created_by: string | null
+          customer_edited_at: string | null
+          customer_id: string
+          delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
+          id: string
+          merged_into_order_id: string | null
+          note: string | null
+          number: number
+          recurring_id: string | null
+          round: Database["public"]["Enums"]["round_id"]
+          source: Database["public"]["Enums"]["order_source"]
+          status: Database["public"]["Enums"]["order_status"]
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rpc_customer_start_edit: { Args: { p_order_id: string }; Returns: string }
+      rpc_customer_update_order: {
+        Args: {
+          p_branch_id: string
+          p_delivery_date: string
+          p_expected_updated_at: string
+          p_lines: Json
+          p_note: string
+          p_order_id: string
+          p_round: Database["public"]["Enums"]["round_id"]
+        }
+        Returns: {
+          admin_edited_at: string | null
+          branch_id: string | null
+          cancelled_by_customer: boolean
+          created_at: string
+          created_by: string | null
+          customer_edited_at: string | null
+          customer_id: string
+          delivery_date: string | null
+          edit_of_order_id: string | null
+          feed_at: string | null
+          id: string
+          merged_into_order_id: string | null
           note: string | null
           number: number
           recurring_id: string | null
@@ -710,7 +977,12 @@ export type Database = {
       doc_type: "delivery_note" | "invoice"
       order_source: "manual" | "recurring" | "admin"
       order_status: "draft" | "approved" | "completed" | "cancelled"
-      product_department: "production" | "cakes" | "baked_frozen" | "engel" | "none"
+      product_department:
+        | "production"
+        | "cakes"
+        | "baked_frozen"
+        | "engel"
+        | "none"
       recurring_status: "active" | "paused" | "cancelled"
       round_id: "morning" | "noon"
       unit_type: "unit" | "kg"
@@ -846,7 +1118,13 @@ export const Constants = {
       doc_type: ["delivery_note", "invoice"],
       order_source: ["manual", "recurring", "admin"],
       order_status: ["draft", "approved", "completed", "cancelled"],
-      product_department: ["production", "cakes", "baked_frozen", "engel", "none"],
+      product_department: [
+        "production",
+        "cakes",
+        "baked_frozen",
+        "engel",
+        "none",
+      ],
       recurring_status: ["active", "paused", "cancelled"],
       round_id: ["morning", "noon"],
       unit_type: ["unit", "kg"],

@@ -18,6 +18,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { DeleteDraftDialog } from "@/components/admin/delete-draft-dialog";
 import { OrderLinesEditor, RoundPicker } from "@/components/admin/order-lines-editor";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
+import { SameDayOrderNotice } from "@/components/admin/same-day-order-notice";
 import { PageTitleBar, Section } from "@/components/app/app-shell";
 import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
@@ -27,7 +28,14 @@ import { findProduct, ROUNDS, WEEKDAY_LABELS, type Product } from "@/data/catalo
 import type { RoundId } from "@/data/catalog";
 import { activeBranches, useCustomer, useCustomerPriceMap } from "@/hooks/use-customers";
 import { useCatalog } from "@/hooks/use-catalog";
-import { skippedCopyMessage, useAdminCreateOrder, useCustomerOrders, useOrder } from "@/hooks/use-orders";
+import {
+  skippedCopyMessage,
+  useAdminAddToOrder,
+  useAdminCreateOrder,
+  useCustomerOrders,
+  useOrder,
+} from "@/hooks/use-orders";
+import { useSameDayOrder } from "@/hooks/use-same-day-order";
 import { useCreateRecurring } from "@/hooks/use-recurring";
 import {
   useAdminOrderDrafts,
@@ -97,6 +105,7 @@ function NewCustomerOrderPage() {
   const hydrated = !isLoading;
   const priceMap = useCustomerPriceMap(customerId);
   const createOrder = useAdminCreateOrder();
+  const addToOrder = useAdminAddToOrder();
   const { auth } = Route.useRouteContext();
   const navigate = useNavigate();
 
@@ -272,6 +281,9 @@ function NewCustomerOrderPage() {
     return !quantities[id] && product?.available ? [{ ...product, price: priceFor(product, priceMap) }] : [];
   });
 
+  // החלטה 47: ללקוח כבר יש הזמנה ליום+סבב+סניף האלה — המנהל בוחר אם לאחד או ליצור נפרדת.
+  const sameDay = useSameDayOrder({ customerId, date: date || tomorrowIso(), round: activeRound, branchId: activeBranch?.id ?? null });
+
   if (!customer) {
     return (
       <AdminShell>
@@ -284,6 +296,8 @@ function NewCustomerOrderPage() {
 
   const contact = customer.contacts[0];
   const blocked = Boolean(customer.blocked);
+  const sameDayOrder = isRecurring ? undefined : sameDay.existing;
+  const mergeTarget = sameDay.mergeBlock === null ? sameDayOrder : undefined;
 
   // מחיקת הטיוטה מהמסך (החלטה 39): בלי עוד שמירות — גם לא השמירה ביציאה מהמסך — ואז חזרה
   // לכרטיס הלקוח.
@@ -306,7 +320,7 @@ function NewCustomerOrderPage() {
     );
   };
 
-  const create = () => {
+  const create = (mergeIntoId?: string) => {
     if (!activeRound || !auth || (askBranch && !activeBranchId)) return;
     // בזמן היצירה אין שמירות טיוטה, ואחרי שהצליחה — הטיוטה נמחקת.
     creating.current = true;
@@ -358,29 +372,31 @@ function NewCustomerOrderPage() {
         };
       })
       .filter((l): l is NonNullable<typeof l> => l !== null);
-    createOrder.mutate(
-      {
-        customerId: customer.id,
-        branchId: activeBranchId,
-        date,
-        round: activeRound,
-        note: note.trim(),
-        createdBy: auth.userId,
-        lines: orderLines,
+    const input = {
+      customerId: customer.id,
+      branchId: activeBranchId,
+      date,
+      round: activeRound,
+      note: note.trim(),
+      createdBy: auth.userId,
+      lines: orderLines,
+    };
+    const callbacks = {
+      onSuccess: (orderId: string) => {
+        created();
+        setConfirmCreate(false);
+        toast.success(
+          mergeIntoId ? "המוצרים נוספו להזמנה הקיימת. הלקוח יראה את השינוי" : "ההזמנה נוצרה. הלקוח יראה אותה אצלו",
+        );
+        void navigate({ to: "/admin/orders/$orderId", params: { orderId } });
       },
-      {
-        onSuccess: (orderId) => {
-          created();
-          setConfirmCreate(false);
-          toast.success("ההזמנה נוצרה. הלקוח יראה אותה אצלו");
-          void navigate({ to: "/admin/orders/$orderId", params: { orderId } });
-        },
-        onError: (err) => {
-          failed();
-          toast.error(errorMessage(err, "יצירת ההזמנה נכשלה"));
-        },
+      onError: (err: Error) => {
+        failed();
+        toast.error(errorMessage(err, mergeIntoId ? "האיחוד נכשל" : "יצירת ההזמנה נכשלה"));
       },
-    );
+    };
+    if (mergeIntoId) addToOrder.mutate({ targetId: mergeIntoId, input }, callbacks);
+    else createOrder.mutate(input, callbacks);
   };
 
   if (adding) {
@@ -553,11 +569,34 @@ function NewCustomerOrderPage() {
               {activeBranch ? <span className="mt-1.5 block">סניף: {activeBranch.name}</span> : null}
               {note.trim() ? <span className="mt-1.5 block">הערה: {note.trim()}</span> : null}
               <span className="mt-1.5 block">ההזמנה תופיע גם אצל הלקוח.</span>
+              {sameDayOrder ? (
+                <SameDayOrderNotice
+                  existing={sameDayOrder}
+                  mergeBlock={sameDay.mergeBlock}
+                  issuedNumber={sameDay.issuedNumber}
+                />
+              ) : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:justify-start">
             <AlertDialogCancel>חזרה</AlertDialogCancel>
-            <AlertDialogAction onClick={create}>יצירת ההזמנה</AlertDialogAction>
+            {mergeTarget ? (
+              <>
+                <AlertDialogAction
+                  className="border border-primary bg-primary-soft text-primary hover:bg-primary-soft"
+                  onClick={() => create()}
+                >
+                  הזמנה נפרדת
+                </AlertDialogAction>
+                <AlertDialogAction onClick={() => create(mergeTarget.order.id)}>
+                  איחוד ל{orderNumberLabel(mergeTarget.order.number)}
+                </AlertDialogAction>
+              </>
+            ) : (
+              <AlertDialogAction disabled={!isRecurring && sameDay.isLoading} onClick={() => create()}>
+                יצירת ההזמנה
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

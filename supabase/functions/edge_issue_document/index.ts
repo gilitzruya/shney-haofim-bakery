@@ -258,34 +258,64 @@ async function insertDocument(authHeader: string, row: Record<string, unknown>) 
   return doc;
 }
 
+async function updateDocument(authHeader: string, id: string, patch: Record<string, unknown>) {
+  const [doc] = await postgrest(`documents?id=eq.${encodeURIComponent(id)}`, authHeader, {
+    method: "PATCH",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(patch),
+  });
+  return doc;
+}
+
+async function deleteDocument(authHeader: string, id: string) {
+  await postgrest(`documents?id=eq.${encodeURIComponent(id)}`, authHeader, { method: "DELETE" });
+}
+
+/** צעד ראשון בהפקת תעודת משלוח (החלטה 46): נועל את ההזמנה ורושם `pending` *לפני* הפנייה
+ * לריווחית — מרגע זה הלקוח כבר לא יכול לשנות אותה, כך שהתעודה יוצאת בדיוק עם מה ש-`loadOrder`
+ * קורא אחרי הקריאה הזו. */
+async function beginDeliveryNote(authHeader: string, orderId: string): Promise<string> {
+  return (await postgrest("rpc/rpc_begin_delivery_note", authHeader, {
+    method: "POST",
+    body: JSON.stringify({ p_order_id: orderId }),
+  })) as string;
+}
+
 async function issueOne(authHeader: string, orderId: string, type: DocumentType) {
+  let pendingId: string | null = null;
   try {
+    if (type === "delivery_note") pendingId = await beginDeliveryNote(authHeader, orderId);
     const issued = await issueWithRivhit(authHeader, orderId, type);
     // תעודה שכבר רשומה אצלנו (לחיצה כפולה שאותרה בריווחית) — לא רושמים אותה פעמיים.
     const [known] = (await postgrest(
       `documents?order_id=eq.${encodeURIComponent(orderId)}&status=eq.issued&number=eq.${encodeURIComponent(issued.number)}&select=*`,
       authHeader,
     )) as unknown[];
-    if (known) return known;
-    return await insertDocument(authHeader, {
-      order_id: orderId,
-      type,
+    if (known) {
+      if (pendingId) await deleteDocument(authHeader, pendingId);
+      return known;
+    }
+    const row = {
       status: "issued",
       number: issued.number,
       external_id: issued.externalId,
       link: issued.link,
-    });
+    };
+    return pendingId
+      ? await updateDocument(authHeader, pendingId, row)
+      : await insertDocument(authHeader, { order_id: orderId, type, ...row });
   } catch (err) {
     const message = err instanceof Error ? err.message : "ההפקה נכשלה";
-    if (err instanceof AlreadyIssuedError) return { order_id: orderId, type, status: "error", error: message };
     try {
-      return await insertDocument(authHeader, {
-        order_id: orderId,
-        type,
-        status: "error",
-        error: message,
-      });
+      if (err instanceof AlreadyIssuedError) {
+        if (pendingId) await deleteDocument(authHeader, pendingId);
+        return { order_id: orderId, type, status: "error", error: message };
+      }
+      return pendingId
+        ? await updateDocument(authHeader, pendingId, { status: "error", error: message })
+        : await insertDocument(authHeader, { order_id: orderId, type, status: "error", error: message });
     } catch {
+      // `pending` שלא עודכן מפסיק לנעול את ההזמנה אחרי 5 דקות (fn_order_customer_lock).
       return { order_id: orderId, type, status: "error", error: message };
     }
   }

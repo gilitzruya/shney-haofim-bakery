@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import type { AdminOrderView } from "@/hooks/use-orders";
 import { Chip } from "@/components/app/status-chip";
+import { OrderChangeChip } from "@/components/admin/order-change-chip";
 import type { DaySummary } from "@/lib/admin/selectors";
 import { formatDate, formatWeekday, formatPrice } from "@/lib/format";
 
@@ -51,9 +52,14 @@ export function BusinessDaySummaryCard({
                 params={{ orderId: view.order.id }}
                 className="flex items-center gap-2 border-b border-dashed border-border py-2.5 no-underline last:border-b-0"
               >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate text-[13.5px] font-semibold text-foreground">{view.customerName}</span>
-                  {view.order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[13.5px] font-semibold text-foreground">{view.customerName}</span>
+                    {view.order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
+                  </span>
+                  <span className="flex empty:hidden">
+                    <OrderChangeChip order={view.order} />
+                  </span>
                 </span>
                 <span className="shrink-0 text-[12px] text-muted-foreground">
                   {view.itemsCount} מוצרים
