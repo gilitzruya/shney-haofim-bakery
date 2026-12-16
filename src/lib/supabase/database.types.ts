@@ -415,6 +415,7 @@ export type Database = {
         Row: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -437,6 +438,7 @@ export type Database = {
         Insert: {
           admin_edited_at?: string | null
           branch_id?: string | null
+          cancelled_at?: string | null
           cancelled_by_customer?: boolean
           created_at?: string
           created_by?: string | null
@@ -458,6 +460,7 @@ export type Database = {
         Update: {
           admin_edited_at?: string | null
           branch_id?: string | null
+          cancelled_at?: string | null
           cancelled_by_customer?: boolean
           created_at?: string
           created_by?: string | null
@@ -770,6 +773,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -810,6 +814,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -841,6 +846,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -871,6 +877,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -901,6 +908,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null
@@ -940,6 +948,7 @@ export type Database = {
         Returns: {
           admin_edited_at: string | null
           branch_id: string | null
+          cancelled_at: string | null
           cancelled_by_customer: boolean
           created_at: string
           created_by: string | null

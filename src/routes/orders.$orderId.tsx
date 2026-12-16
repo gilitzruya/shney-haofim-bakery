@@ -114,6 +114,7 @@ function OrderDetailsPage() {
       },
     });
   };
+  const cancelledAtLabel = order.cancelledAt ? ` · ${formatIsraelDayTime(order.cancelledAt)}` : "";
   const total = order.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
   // סבב מוצג (בהדפסה ובמייל) רק ללקוח שמורשה ליותר מסבב אחד.
   const showRound = !!customer?.allowedRounds.includes("noon");
@@ -195,7 +196,7 @@ function OrderDetailsPage() {
           {order.status === "cancelled" && order.mergedIntoOrderId ? (
             <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
               {order.cancelledByCustomer ? "ההזמנה הועברה" : "המאפייה העבירה את ההזמנה"} ליום שכבר הייתה בו
-              הזמנה, והמוצרים נוספו אליה.{" "}
+              הזמנה, והמוצרים נוספו אליה{cancelledAtLabel}.{" "}
               <button
                 type="button"
                 className="underline"
@@ -209,14 +210,20 @@ function OrderDetailsPage() {
           ) : order.status === "cancelled" ? (
             <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
               {order.cancelledByCustomer
-                ? "ביטלת את ההזמנה."
+                ? "ביטלת את ההזמנה"
                 : isMovedOccurrence(order)
-                  ? "האספקה הועברה ע״י המאפייה ליום אחר."
-                  : "ההזמנה בוטלה ע״י המאפייה. לשאלות יש לפנות למאפייה."}
+                  ? "האספקה הועברה ע״י המאפייה ליום אחר"
+                  : "ההזמנה בוטלה ע״י המאפייה"}
+              {cancelledAtLabel}
+              {order.cancelledByCustomer || isMovedOccurrence(order) ? null : ". לשאלות יש לפנות למאפייה."}
             </div>
           ) : order.adminEditedAt && adminEditedLast(order) ? (
             <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
               ההזמנה עודכנה ע״י המאפייה · {formatIsraelDayTime(order.adminEditedAt)}
+            </div>
+          ) : order.customerEditedAt ? (
+            <div className="mt-2.5 rounded-[10px] bg-accent-soft px-3 py-2 text-[11.5px] font-semibold text-accent-foreground">
+              עדכנת את ההזמנה · {formatIsraelDayTime(order.customerEditedAt)}
             </div>
           ) : null}
         </Card>

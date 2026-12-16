@@ -372,7 +372,7 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
           </div>
           {isVirtual ? null : (
             <div className="mt-1.5 flex">
-              <OrderChangeChip order={order} withTime />
+              <OrderChangeChip order={order} />
             </div>
           )}
           <div className="mt-1.5 text-[12px] text-muted-foreground">

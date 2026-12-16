@@ -50,15 +50,12 @@ export function BusinessDaySummaryCard({
                 key={view.order.id}
                 to="/admin/orders/$orderId"
                 params={{ orderId: view.order.id }}
-                className="flex items-center gap-2 border-b border-dashed border-border py-2.5 no-underline last:border-b-0"
+                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-dashed border-border py-2.5 no-underline last:border-b-0"
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <span className="truncate text-[13.5px] font-semibold text-foreground">{view.customerName}</span>
                     {view.order.source === "recurring" ? <Chip tone="muted">קבועה</Chip> : null}
-                  </span>
-                  <span className="flex empty:hidden">
-                    <OrderChangeChip order={view.order} />
                   </span>
                 </span>
                 <span className="shrink-0 text-[12px] text-muted-foreground">
@@ -68,6 +65,10 @@ export function BusinessDaySummaryCard({
                   {formatPrice(view.total)}
                 </span>
                 <ChevronLeft className="size-4 shrink-0 text-primary" />
+                {/* שורה מלאה משלו — עם השעה הוא רחב מעמודת השם. */}
+                <span className="flex basis-full empty:hidden">
+                  <OrderChangeChip order={view.order} />
+                </span>
               </Link>
             ))}
           </div>
