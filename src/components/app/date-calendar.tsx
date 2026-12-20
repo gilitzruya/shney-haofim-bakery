@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { WEEKDAY_LABELS } from "@/data/catalog";
 import { useServerClock } from "@/hooks/use-server-clock";
 import { israelNow } from "@/lib/cutoff";
-import { toIso } from "@/lib/format";
+import { parseDate, toIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const HE_MONTHS = [
@@ -48,16 +48,22 @@ interface DateCalendarProps {
   /** true = ניתן לבחירה */
   isEnabled: (iso: string, date: Date) => boolean;
   renderMarks?: ((iso: string, date: Date) => ReactNode) | undefined;
+  /** ניהול: מותר לדפדף לחודשים שעברו, והלוח נפתח בחודש של `value` ולא בחודש הנוכחי. */
+  allowPast?: boolean | undefined;
 }
 
 /** לוח שנה חודשי (7 עמודות) עם ניווט בין חודשים */
-export function DateCalendar({ value, onSelect, isEnabled, renderMarks }: DateCalendarProps) {
+export function DateCalendar({ value, onSelect, isEnabled, renderMarks, allowPast = false }: DateCalendarProps) {
   useServerClock();
   const TODAY = israelToday();
   const TODAY_ISO = toIso(TODAY);
-  const [month, setMonth] = useState({ year: TODAY.getFullYear(), month: TODAY.getMonth() });
+  const [month, setMonth] = useState(() => {
+    const start = allowPast && value ? parseDate(value) : TODAY;
+    return { year: start.getFullYear(), month: start.getMonth() };
+  });
   const cells = buildMonth(month.year, month.month);
-  const canGoBack = new Date(month.year, month.month, 1) > new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+  const canGoBack =
+    allowPast || new Date(month.year, month.month, 1) > new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
   const shiftMonth = (delta: number) => {
     const d = new Date(month.year, month.month + delta, 1);
     setMonth({ year: d.getFullYear(), month: d.getMonth() });
