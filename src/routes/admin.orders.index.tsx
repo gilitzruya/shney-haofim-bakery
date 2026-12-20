@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AdminOrderDetailsList, AdminOrderList } from "@/components/admin/order-list";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { DateJumpButton } from "@/components/admin/date-jump-button";
 import { IssueDeliveryNotesDialog } from "@/components/admin/issue-delivery-notes-dialog";
 import { PrintDeliveryNotesDialog } from "@/components/admin/print-delivery-notes-dialog";
 import { Button } from "@/components/app/button";
@@ -20,7 +21,7 @@ import { classifyForIssuing } from "@/lib/admin/accounting";
 import { shiftIso, tomorrowIso } from "@/lib/admin/dates";
 import { summarizeDay } from "@/lib/admin/selectors";
 import { errorMessage } from "@/lib/error-message";
-import { formatDate, formatPrice, formatWeekday } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 
 export const Route = createFileRoute("/admin/orders/")({
   // התאריך שבו מדפדפים נשמר בכתובת (?date=), כדי שחזרה מפירוט הזמנה תחזיר לאותו יום ולא ל"מחר".
@@ -164,10 +165,7 @@ function AdminOrdersPage() {
                 <ChevronRight className="size-5" />
               </button>
               <div className="text-center">
-                <div className="flex items-center justify-center gap-1.5 text-[13.5px] font-bold text-heading">
-                  <CalendarDays className="size-4 text-primary" />
-                  {formatWeekday(date)}, {formatDate(date)}
-                </div>
+                <DateJumpButton date={date} onChange={setDate} className="mx-auto" />
                 {date !== tomorrowIso() ? (
                   <button
                     type="button"

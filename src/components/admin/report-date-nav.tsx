@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { DateJumpButton } from "@/components/admin/date-jump-button";
 import { shiftIso, tomorrowIso } from "@/lib/admin/dates";
-import { formatDate, formatWeekday } from "@/lib/format";
 
 /** בורר יום אספקה משותף למסכי הניהול. */
 export function ReportDateNav({
@@ -22,9 +22,7 @@ export function ReportDateNav({
         <ChevronRight className="size-4" />
       </button>
       <div className="text-center">
-        <div className="text-[13.5px] font-bold text-heading">
-          {formatWeekday(date)}, {formatDate(date)}
-        </div>
+        <DateJumpButton date={date} onChange={onChange} className="mx-auto" />
         <button
           type="button"
           onClick={() => onChange(tomorrowIso())}
