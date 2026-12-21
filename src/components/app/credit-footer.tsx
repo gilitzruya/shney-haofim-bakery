@@ -10,7 +10,7 @@ export function CreditFooter({ className }: { className?: string | undefined }) 
         rel="noopener noreferrer"
         className="text-[13px] font-semibold text-primary no-underline hover:underline"
       >
-        {'פותח ע"י גילי צרויה - פתרונות דיגיטל חכמים לעסקים'}
+        {'פותח ע"י Gili Digital - פתרונות דיגיטל חכמים לעסקים'}
       </a>
     </footer>
   );

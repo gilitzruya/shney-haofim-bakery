@@ -7,6 +7,7 @@ import { Button } from "@/components/app/button";
 import { Card, EmptyState } from "@/components/app/card";
 import { StatusChip } from "@/components/app/status-chip";
 import { Tabs } from "@/components/app/tabs";
+import { roundLabel } from "@/data/catalog";
 import { useMyCustomer } from "@/hooks/use-customers";
 import { useMyOrders } from "@/hooks/use-orders";
 import { formatLongDate, formatPrice, orderNumberLabel } from "@/lib/format";
@@ -29,6 +30,8 @@ function OrdersPage() {
   const { orders } = useMyOrders();
   const { customer } = useMyCustomer();
   const [tab, setTab] = useState<TabId>("open");
+  // הסבב מוצג רק ללקוח שמורשה ליותר מסבב אחד (כמו בפירוט ובהדפסה).
+  const showRound = !!customer?.allowedRounds.includes("noon");
 
   const list = orders
     .filter((o) => (tab === "open" ? o.status === "draft" || o.status === "approved" : o.status === "completed" || o.status === "cancelled"))
@@ -102,6 +105,10 @@ function OrdersPage() {
                       {order.status === "draft" ? null : (
                         <span className="tabular-nums">{orderNumberLabel(order.number)} · </span>
                       )}
+                      {/* החלטה 53: ללקוח עם סבב שני — באיזה סבב ההזמנה. לטיוטה בלי תאריך הסבב עוד לא נבחר. */}
+                      {showRound && order.date ? (
+                        <span className="font-semibold text-foreground">{roundLabel(order.round)} · </span>
+                      ) : null}
                       {order.lines.length} מוצרים
                     </div>
                     {order.branch ? (

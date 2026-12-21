@@ -210,7 +210,7 @@ function NewRecurringPage() {
           ) : null}
           <Button
             size="lg"
-            className="w-full"
+            className="w-full md:mx-auto md:flex md:w-[260px]"
             disabled={!valid}
             onClick={() => {
               start("recurring_create", {
