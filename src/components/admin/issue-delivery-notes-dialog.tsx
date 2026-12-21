@@ -15,6 +15,7 @@ import type { AdminOrderView } from "@/hooks/use-orders";
 import {
   classifyForIssuing,
   deliveryNoteProblem,
+  documentCustomerCode,
   type AdminDocument,
 } from "@/lib/admin/accounting";
 import { formatCutoff, isCutoffPassed } from "@/lib/cutoff";
@@ -120,6 +121,7 @@ function IssueDeliveryNotesBody({ date, views, documents, onConfirm }: DialogPro
                     <span className="flex items-center gap-2">
                       <span className="truncate text-[13px] font-semibold text-foreground">
                         {view.customerName}
+                        {view.order.branch?.name ? ` · סניף ${view.order.branch.name}` : null}
                       </span>
                       {view.isVirtual ? <Chip tone="muted">קבועה</Chip> : null}
                     </span>
@@ -127,7 +129,8 @@ function IssueDeliveryNotesBody({ date, views, documents, onConfirm }: DialogPro
                       {view.order.number !== null
                         ? `${orderNumberLabel(view.order.number)} · `
                         : ""}
-                      קוד {view.customerCode ?? "—"} · {view.itemsCount} מוצרים
+                      {/* המספר שהתעודה תצא עליו — של הסניף, או קוד הלקוח (החלטה 54). */}
+                      לקוח {documentCustomerCode(view) ?? "—"} בריווחית · {view.itemsCount} מוצרים
                     </span>
                     {problem ? (
                       <span className="text-[11px] text-destructive">{problem}</span>

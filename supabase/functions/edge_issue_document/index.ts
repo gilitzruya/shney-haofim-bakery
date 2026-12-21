@@ -1,6 +1,7 @@
 // edge_issue_document — מפיק תעודות משלוח להזמנות בריווחית אונליין (PRD §2.8, §8.2, החלטה 23).
 //
-// כל הזמנה ← קריאת `Document.New` אחת: קוד הלקוח אצלנו = מספר הלקוח בריווחית, וכל שורת
+// כל הזמנה ← קריאת `Document.New` אחת: קוד הלקוח אצלנו = מספר הלקוח בריווחית (או מספר הסניף,
+// אם הוגדר לו — החלטה 54), וכל שורת
 // הזמנה נשלחת כשורה נפרדת עם המק"ט, השם והמחיר (לפני מע"מ) שנשמרו בהזמנה — ריווחית מוסיפה
 // את המע"מ. הרצה בשרת (ולא מהדפדפן) כדי שמפתח ה-API של ריווחית לעולם לא יגיע ל-bundle
 // (כלל ברזל 4). המפתח נקרא מהסוד `RIVHIT_API_TOKEN` — מקומית: טוקן הטסט הציבורי של ריווחית
@@ -25,7 +26,7 @@ interface OrderForDocument {
   note: string | null;
   updated_at: string;
   customer: { code: string; name: string } | null;
-  branch: { name: string; address: string | null } | null;
+  branch: { name: string; address: string | null; rivhit_code: string | null } | null;
   order_lines: { sku: string | null; product_name: string; qty: number; unit_price: number }[];
 }
 
@@ -89,7 +90,7 @@ async function postgrest(path: string, authHeader: string, init: RequestInit = {
 
 async function loadOrder(authHeader: string, orderId: string): Promise<OrderForDocument> {
   const select =
-    "id,number,status,delivery_date,round,note,updated_at,customer:customers(code,name),branch:customer_branches(name,address),order_lines(sku,product_name,qty,unit_price)";
+    "id,number,status,delivery_date,round,note,updated_at,customer:customers(code,name),branch:customer_branches(name,address,rivhit_code),order_lines(sku,product_name,qty,unit_price)";
   const rows = (await postgrest(
     `orders?id=eq.${encodeURIComponent(orderId)}&select=${select}`,
     authHeader,
@@ -109,7 +110,8 @@ const isDigits = (value: string) => /^\d+$/.test(value);
 
 /** שדה ההערות בתעודה: "סבב שני" בראש (25.11 — בעל המאפייה רוצה לראות בתעודה שזו אספקה של
  * הסבב השני; סבב ראשון הוא ברירת המחדל ולא נכתב), אחריו הסניף (החלטה 25) והערת ההזמנה — כמו
- * שבעל המאפייה רשם ידנית על תעודה ללקוח עם כמה סניפים. התעודה עצמה נשארת על שם הלקוח.
+ * שבעל המאפייה רשם ידנית על תעודה ללקוח עם כמה סניפים. הסניף נרשם גם כשהתעודה יוצאת על
+ * מספר משלו בריווחית (החלטה 54), כדי שכל התעודות ייראו אותו דבר.
  * `includePrivate` = false בחברת הטסט הציבורית: רק הסבב (לא מזהה אף אחד), בלי סניף והערה. */
 function deliveryNoteComments(order: OrderForDocument, includePrivate: boolean): string {
   const round = order.round === "noon" ? "סבב שני" : "";
@@ -128,7 +130,9 @@ function buildDeliveryNote(order: OrderForDocument) {
       order.status === "cancelled" ? "ההזמנה בוטלה — אין להפיק לה תעודה" : "ההזמנה עוד לא נשלחה",
     );
   }
-  const code = order.customer?.code.trim() ?? "";
+  // סניף עם מספר לקוח משלו בריווחית (החלטה 54) ← התעודה על המספר שלו, ולכן גם החשבונית שבעל
+  // המאפייה מפיק ממנה. בלי מספר לסניף (או בלי סניף) ← קוד הלקוח, כמו עד עכשיו.
+  const code = order.branch?.rivhit_code?.trim() || (order.customer?.code.trim() ?? "");
   if (!isDigits(code)) throw new Error(`קוד הלקוח "${code}" אינו מספר לקוח תקין בריווחית`);
   if (order.order_lines.length === 0) throw new Error("אין מוצרים בהזמנה");
   const missingSku = order.order_lines.find((l) => !l.sku || !isDigits(l.sku.trim()));

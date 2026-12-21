@@ -141,6 +141,7 @@ export type Database = {
           delivery_notes: string | null
           id: string
           name: string
+          rivhit_code: string | null
         }
         Insert: {
           active?: boolean
@@ -150,6 +151,7 @@ export type Database = {
           delivery_notes?: string | null
           id?: string
           name: string
+          rivhit_code?: string | null
         }
         Update: {
           active?: boolean
@@ -159,6 +161,7 @@ export type Database = {
           delivery_notes?: string | null
           id?: string
           name?: string
+          rivhit_code?: string | null
         }
         Relationships: [
           {

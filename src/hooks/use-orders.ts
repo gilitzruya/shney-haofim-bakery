@@ -20,6 +20,8 @@ export interface OrderBranch {
   id: string;
   name: string;
   address: string | null;
+  /** מספר לקוח משלו בריווחית (החלטה 54) — התעודה יוצאת עליו; null = קוד הלקוח. */
+  rivhit_code: string | null;
 }
 
 /** למה הלקוח לא יכול לשנות/לבטל הזמנה מאושרת (החלטה 46) — מחושב בשרת (`customer_edit_lock`),
@@ -169,7 +171,7 @@ export function isMovedOccurrence(order: Order): boolean {
 }
 
 const ORDER_SELECT =
-  "id, number, customer_id, branch:customer_branches(id, name, address), delivery_date, round, status, note, source, recurring_id, created_by, created_at, updated_at, customer_edited_at, admin_edited_at, cancelled_by_customer, cancelled_at, merged_into_order_id, edit_of_order_id, customer_edit_lock, order_lines(product_id, product_name, sku, unit, qty, unit_price)";
+  "id, number, customer_id, branch:customer_branches(id, name, address, rivhit_code), delivery_date, round, status, note, source, recurring_id, created_by, created_at, updated_at, customer_edited_at, admin_edited_at, cancelled_by_customer, cancelled_at, merged_into_order_id, edit_of_order_id, customer_edit_lock, order_lines(product_id, product_name, sku, unit, qty, unit_price)";
 
 export const myOrdersQueryKey = ["orders", "mine"] as const;
 export const orderQueryKey = (id: string) => ["orders", id] as const;

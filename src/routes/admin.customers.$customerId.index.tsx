@@ -184,7 +184,7 @@ function CustomerDetailPage() {
         }
       }
       for (const b of v.branches) {
-        const input = { name: b.name, address: b.address, deliveryNotes: b.deliveryNotes };
+        const input = { name: b.name, address: b.address, deliveryNotes: b.deliveryNotes, rivhitCode: b.rivhitCode };
         if (b.id) await updateBranch.mutateAsync({ customerId: customer.id, branchId: b.id, input });
         else await addBranch.mutateAsync({ customerId: customer.id, input });
       }
@@ -255,7 +255,12 @@ function CustomerDetailPage() {
                     icon={<MapPin className="size-3.5" />}
                     label="סניפים"
                     value={activeBranches(customer)
-                      .map((b) => (b.address ? `${b.name} (${b.address})` : b.name))
+                      .map(
+                        (b) =>
+                          // המספר שהתעודה של הסניף תצא עליו — שלו, או קוד הלקוח (החלטה 54).
+                          (b.address ? `${b.name} (${b.address})` : b.name) +
+                          ` — ריווחית ${b.rivhitCode ?? customer.code}`,
+                      )
                       .join(" · ")}
                   />
                 ) : null}
@@ -445,7 +450,11 @@ function CustomerDetailPage() {
                   className="mt-3 w-full md:w-auto font-semibold"
                   onClick={() =>
                     customer.blocked
-                      ? setBlocked.mutate({ id: customer.id, blocked: false })
+                      ? // נחסם בשרת כשהקוד של הלקוח משויך לסניף של לקוח אחר (החלטה 54) — ההודעה מהשרת.
+                        setBlocked.mutate(
+                          { id: customer.id, blocked: false },
+                          { onError: (err) => toast.error(errorMessage(err, "שחרור החסימה נכשל")) },
+                        )
                       : setConfirmBlock(true)
                   }
                 >

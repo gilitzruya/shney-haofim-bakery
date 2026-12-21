@@ -24,6 +24,8 @@ export interface BranchFormValue {
   name: string;
   address: string;
   deliveryNotes: string;
+  /** מספר לקוח משלו בריווחית (החלטה 54) — ריק = התעודה על קוד הלקוח. */
+  rivhitCode: string;
 }
 
 export interface CustomerFormValues {
@@ -64,8 +66,31 @@ export function toFormValues(customer?: Customer): CustomerFormValues {
         : [emptyContact(true)],
     branches: (customer?.branches ?? [])
       .filter((b) => b.active)
-      .map((b) => ({ id: b.id, name: b.name, address: b.address ?? "", deliveryNotes: b.deliveryNotes ?? "" })),
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        address: b.address ?? "",
+        deliveryNotes: b.deliveryNotes ?? "",
+        rivhitCode: b.rivhitCode ?? "",
+      })),
   };
+}
+
+/** אזהרה (לא חסימה) כשסניף אחר של אותו לקוח משתמש באותו מספר בריווחית — מותר (כמה סניפים על
+ * מספר אחד), אבל לרוב זו טעות הקלדה (החלטה 54). כפילות מול לקוח אחר נחסמת בשרת. */
+function SharedCodeWarning({ branches, index }: { branches: BranchFormValue[]; index: number }) {
+  const code = branches[index]?.rivhitCode.trim() ?? "";
+  if (!code) return null;
+  const others = branches
+    .filter((b, i) => i !== index && b.rivhitCode.trim() === code)
+    .map((b) => b.name.trim() || "סניף חדש");
+  if (others.length === 0) return null;
+  return (
+    <div className="rounded-lg bg-warning-bg px-2.5 py-1.5 text-[12px] font-semibold text-warning">
+      גם {others.join(", ")} {others.length === 1 ? "משויך" : "משויכים"} למספר {code}. התעודות של כולם יצאו על
+      אותו לקוח בריווחית.
+    </div>
+  );
 }
 
 /** טופס פרטי לקוח — עמודה אחת במובייל, שתי עמודות בדסקטופ. רשימת אנשי קשר ניתנת
@@ -120,7 +145,7 @@ export function CustomerForm({
     }));
 
   const addBranch = () =>
-    setValues((v) => ({ ...v, branches: [...v.branches, { name: "", address: "", deliveryNotes: "" }] }));
+    setValues((v) => ({ ...v, branches: [...v.branches, { name: "", address: "", deliveryNotes: "", rivhitCode: "" }] }));
 
   const removeBranch = (index: number) =>
     setValues((v) => ({ ...v, branches: v.branches.filter((_, i) => i !== index) }));
@@ -140,9 +165,15 @@ export function CustomerForm({
       return;
     }
     // שורה ריקה לגמרי (נוספה ולא מולאה) מתעלמים ממנה; שורה עם כתובת/הערה בלי שם — שגיאה.
-    const branches = values.branches.filter((b) => b.name.trim() || b.address.trim() || b.deliveryNotes.trim());
+    const branches = values.branches.filter(
+      (b) => b.name.trim() || b.address.trim() || b.deliveryNotes.trim() || b.rivhitCode.trim(),
+    );
     if (branches.some((b) => !b.name.trim())) {
       setError("יש להזין שם לכל סניף");
+      return;
+    }
+    if (branches.some((b) => b.rivhitCode.trim() && !/^\d+$/.test(b.rivhitCode.trim()))) {
+      setError("מספר לקוח בריווחית של סניף — ספרות בלבד");
       return;
     }
     setError(null);
@@ -324,7 +355,7 @@ export function CustomerForm({
                 <Trash2 className="size-3.5" />
               </button>
             </div>
-            <div className="grid gap-2.5 md:grid-cols-3">
+            <div className="grid gap-2.5 md:grid-cols-2">
               <FormField label="שם הסניף">
                 <TextInput value={branch.name} onChange={(e) => setBranch(index, { name: e.target.value })} />
               </FormField>
@@ -337,7 +368,18 @@ export function CustomerForm({
                   onChange={(e) => setBranch(index, { deliveryNotes: e.target.value })}
                 />
               </FormField>
+              <FormField label="מספר לקוח בריווחית">
+                <TextInput
+                  value={branch.rivhitCode}
+                  onChange={(e) => setBranch(index, { rivhitCode: e.target.value })}
+                  inputMode="numeric"
+                  dir="ltr"
+                  className="text-right"
+                  placeholder={values.code.trim() ? `ריק = ${values.code.trim()}` : undefined}
+                />
+              </FormField>
             </div>
+            <SharedCodeWarning branches={values.branches} index={index} />
           </div>
         ))}
       </div>
