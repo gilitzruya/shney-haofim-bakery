@@ -101,7 +101,7 @@ function RecurringListPage() {
 
       <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
         <div className="mx-auto max-w-5xl">
-          <Link to="/recurring/new" className="no-underline">
+          <Link to="/recurring/new" className="no-underline md:mx-auto md:block md:w-[260px]">
             <Button size="lg" className="w-full">
               <Plus className="size-4" />
               הזמנה קבועה חדשה

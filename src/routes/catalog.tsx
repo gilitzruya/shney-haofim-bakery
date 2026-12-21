@@ -512,11 +512,11 @@ function OrderCatalogPage() {
           ) : null}
         </Section>
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-          <div className="mx-auto flex max-w-5xl gap-2.5">
+          <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
             <Button variant="secondary" size="lg" className="font-semibold" onClick={closeCopyFlow}>
               דילוג
             </Button>
-            <Button size="lg" className="flex-1" disabled={!copyDate} loading={copying} onClick={() => void confirmCopyDate()}>
+            <Button size="lg" className="flex-1 md:w-[260px] md:flex-none" disabled={!copyDate} loading={copying} onClick={() => void confirmCopyDate()}>
               המשך
             </Button>
           </div>

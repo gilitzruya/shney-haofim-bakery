@@ -195,7 +195,7 @@ function RecurringDetailsPage() {
           <div className="mx-auto max-w-5xl">
             <Button
               size="lg"
-              className="w-full"
+              className="w-full md:mx-auto md:flex md:w-[260px]"
               onClick={() => navigate({ to: "/recurring/$recurringId/edit", params: { recurringId: rec.id } })}
             >
               עריכת ההזמנה הקבועה

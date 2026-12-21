@@ -12,7 +12,7 @@ import { Modal } from "@/components/app/modal";
 import { OrderSheet } from "@/components/app/order-sheet";
 import { ProductPlaceholder } from "@/components/app/product-card";
 import { StatusChip } from "@/components/app/status-chip";
-import { findProduct } from "@/data/catalog";
+import { findProduct, roundLabel } from "@/data/catalog";
 import { useMyCustomer } from "@/hooks/use-customers";
 import {
   adminEditedLast,
@@ -153,6 +153,10 @@ function OrderDetailsPage() {
           {/* אותו פורמט כמו בכרטיס ב"ההזמנות שלי"; לטיוטה אין עדיין מספר. */}
           <div className="mt-1 text-[12px] text-muted-foreground tabular-nums">
             {isDraft ? null : `${orderNumberLabel(order.number)} · `}
+            {/* החלטה 53: ללקוח עם סבב שני — באיזה סבב ההזמנה. לטיוטה בלי תאריך הסבב עוד לא נבחר. */}
+            {showRound && order.date ? (
+              <span className="font-semibold text-foreground">{roundLabel(order.round)} · </span>
+            ) : null}
             {order.lines.length} מוצרים
           </div>
           {/* שורה משלו ולא בסוף שורת המספר — ללקוח עם כמה סניפים זה הפרט החשוב (החלטה 25). */}
@@ -275,13 +279,14 @@ function OrderDetailsPage() {
 
       {isDraft || isEditable ? (
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5 print:hidden">
-          <div className="mx-auto flex max-w-5xl gap-2.5">
+          {/* בטלפון "עריכה" ממלא את הרוחב; במחשב שני הכפתורים בגודל קבוע ובמרכז, לא פס על כל המסך. */}
+          <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
             <Button variant="secondary" size="lg" className="font-semibold" onClick={() => setCancelling(true)}>
               ביטול ההזמנה
             </Button>
             <Button
               size="lg"
-              className="flex-1"
+              className="flex-1 md:w-[260px] md:flex-none"
               disabled={editDisabled}
               onClick={isDraft ? () => navigate({ to: "/catalog" }) : edit}
             >

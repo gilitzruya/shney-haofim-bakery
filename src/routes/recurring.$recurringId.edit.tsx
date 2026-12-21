@@ -130,7 +130,7 @@ function EditRecurringPage() {
       </Section>
 
       <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-        <div className="mx-auto flex max-w-5xl gap-2.5">
+        <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
           <Button
             variant="secondary"
             size="lg"
@@ -139,7 +139,7 @@ function EditRecurringPage() {
           >
             ביטול
           </Button>
-          <Button size="lg" className="flex-1" disabled={weekdays.length === 0 || (askBranch && !pickedBranchId)}
+          <Button size="lg" className="flex-1 md:w-[260px] md:flex-none" disabled={weekdays.length === 0 || (askBranch && !pickedBranchId)}
             onClick={save}>
             שמירת השינויים
           </Button>

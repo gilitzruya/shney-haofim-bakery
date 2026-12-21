@@ -257,11 +257,11 @@ function RecurringSummaryPage() {
       </Section>
 
       <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-        <div className="mx-auto flex max-w-5xl gap-2.5">
+        <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
           <Button variant="secondary" size="lg" className="font-semibold" onClick={() => navigate({ to: "/catalog" })}>
             עריכת מוצרים
           </Button>
-          <Button size="lg" className="flex-1" disabled={lines.length === 0} onClick={() => setConfirming(true)}>
+          <Button size="lg" className="flex-1 md:w-[260px] md:flex-none" disabled={lines.length === 0} onClick={() => setConfirming(true)}>
             שמירת ההזמנה הקבועה
           </Button>
         </div>
@@ -589,13 +589,13 @@ function OrderSummaryPage() {
         </Section>
 
         <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-          <div className="mx-auto flex max-w-5xl gap-2.5">
+          <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
             <Button variant="secondary" size="lg" className="font-semibold" onClick={() => setStep("review")}>
               חזרה לסיכום
             </Button>
             <Button
               size="lg"
-              className="flex-1"
+              className="flex-1 md:w-[260px] md:flex-none"
               disabled={!pickDate || (askBranch && !pickBranch)}
               onClick={() => {
                 if (!pickDate || (askBranch && !pickBranch)) return;
@@ -764,13 +764,13 @@ function OrderSummaryPage() {
       </Section>
 
       <div className="sticky bottom-0 border-t border-border bg-canvas px-3.5 py-3 md:px-5">
-        <div className="mx-auto flex max-w-5xl gap-2.5">
+        <div className="mx-auto flex max-w-5xl gap-2.5 md:justify-center">
           <Button variant="secondary" size="lg" className="font-semibold" onClick={() => navigate({ to: "/catalog", search: { order: order.id } as never })}>
             עריכת מוצרים
           </Button>
           <Button
             size="lg"
-            className="flex-1"
+            className="flex-1 md:w-[260px] md:flex-none"
             disabled={lines.length === 0 || hasUnavailable}
             onClick={() => {
               setPickDate(order.date);
