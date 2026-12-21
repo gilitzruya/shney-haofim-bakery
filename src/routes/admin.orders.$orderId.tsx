@@ -37,7 +37,7 @@ import { RoundPicker } from "@/components/admin/order-lines-editor";
 import { SameDayOrderNotice } from "@/components/admin/same-day-order-notice";
 import { OrderProductPicker } from "@/components/admin/order-product-picker";
 import { useDocuments, useIssueDocuments } from "@/hooks/use-documents";
-import { deliveryNoteProblem, latestIssuedDeliveryNote } from "@/lib/admin/accounting";
+import { deliveryNoteProblem, documentCustomerCode, latestIssuedDeliveryNote } from "@/lib/admin/accounting";
 import { isoFromToday } from "@/lib/admin/dates";
 import { priceFor } from "@/lib/admin/pricing";
 import { errorMessage } from "@/lib/error-message";
@@ -384,6 +384,8 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
             {roundLabel(order.round)} ·{" "}
             {currentLines.length} פריטים
             {order.branch ? ` · סניף ${order.branch.name}` : null}
+            {/* הזמנה לסניף (החלטה 54): על איזה לקוח בריווחית התעודה תצא — מספר הסניף, או קוד הלקוח. */}
+            {order.branch ? ` · תעודה על לקוח ${documentCustomerCode(view) ?? "—"} בריווחית` : null}
           </div>
           {/* הזמנה שמקורה בהזמנה קבועה — קישור חזרה לתבנית (PRD §4). */}
           {order.recurringId ? (
@@ -726,7 +728,7 @@ function OrderDetail({ view, realize }: { view: AdminOrderView; realize?: (() =>
             <AlertDialogDescription>
               <span className="block">
                 תופק בריווחית תעודה ל{orderNumberLabel(order.number) || "הזמנה"} של {view.customerName} (קוד{" "}
-                {view.customerCode ?? "—"}){order.branch ? `, סניף ${order.branch.name},` : null} לתאריך{" "}
+                {documentCustomerCode(view) ?? "—"}){order.branch ? `, סניף ${order.branch.name},` : null} לתאריך{" "}
                 {formatLongDate(orderDate(order))}: {view.itemsCount} מוצרים, {formatPrice(view.total)} לפני מע״מ.
               </span>
               {issueProblem ? <span className="mt-1.5 block text-destructive">{issueProblem}</span> : null}

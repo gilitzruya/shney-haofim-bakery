@@ -350,7 +350,7 @@ export function useRecurringOccurrencesForDate(date: string) {
             number: null,
             customerId: first.customer_id,
             // שם/כתובת הסניף מתמלאים ב-useAdminOrdersForDateWithRecurring, יחד עם פרטי הלקוח.
-            branch: first.branch_id ? { id: first.branch_id, name: "", address: null } : null,
+            branch: first.branch_id ? { id: first.branch_id, name: "", address: null, rivhit_code: null } : null,
             date,
             round: first.round as RoundId,
             status: "approved",
@@ -398,7 +398,7 @@ export function useAdminOrdersForDateWithRecurring(date: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("customers")
-        .select("id, name, code, address, customer_contacts(phone, is_primary), customer_branches(id, name, address)")
+        .select("id, name, code, address, customer_contacts(phone, is_primary), customer_branches(id, name, address, rivhit_code)")
         .in("id", customerIds);
       if (error) throw error;
       const map = new Map<
@@ -408,7 +408,7 @@ export function useAdminOrdersForDateWithRecurring(date: string) {
           code: string | null;
           address: string | null;
           phone: string | null;
-          branches: { id: string; name: string; address: string | null }[];
+          branches: { id: string; name: string; address: string | null; rivhit_code: string | null }[];
         }
       >();
       for (const row of data ?? []) {

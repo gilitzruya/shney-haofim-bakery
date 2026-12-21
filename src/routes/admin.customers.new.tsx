@@ -95,7 +95,7 @@ function NewCustomerPage() {
               for (const b of v.branches) {
                 await addBranch.mutateAsync({
                   customerId: id,
-                  input: { name: b.name, address: b.address, deliveryNotes: b.deliveryNotes },
+                  input: { name: b.name, address: b.address, deliveryNotes: b.deliveryNotes, rivhitCode: b.rivhitCode },
                 });
               }
 

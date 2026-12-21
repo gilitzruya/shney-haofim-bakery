@@ -48,8 +48,14 @@ const isDigits = (value: string) => /^\d+$/.test(value);
 
 /** הסיבה שריווחית תדחה את התעודה, או undefined — אותה ולידציה כמו `buildDeliveryNote`
  * ב-edge_issue_document (שם היא נאכפת), כדי להציג אותה בחלון האישור לפני השליחה. */
+/** המספר בריווחית שהתעודה תצא עליו — של הסניף אם הוגדר לו (החלטה 54), אחרת קוד הלקוח. אותו
+ * כלל כמו ב-edge_issue_document. */
+export function documentCustomerCode(view: AdminOrderView): string | null {
+  return view.order.branch?.rivhit_code?.trim() || view.customerCode;
+}
+
 export function deliveryNoteProblem(view: AdminOrderView): string | undefined {
-  const code = view.customerCode?.trim() ?? "";
+  const code = documentCustomerCode(view)?.trim() ?? "";
   if (!isDigits(code)) return `קוד הלקוח "${code}" אינו מספר לקוח תקין בריווחית`;
   if (view.order.lines.length === 0) return "אין מוצרים בהזמנה";
   const missingSku = view.order.lines.find((l) => !l.sku || !isDigits(l.sku.trim()));

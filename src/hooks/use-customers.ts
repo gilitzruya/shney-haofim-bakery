@@ -21,6 +21,8 @@ export interface CustomerBranch {
   name: string;
   address: string | null;
   deliveryNotes: string | null;
+  /** מספר לקוח משלו בריווחית (החלטה 54) — התעודה יוצאת עליו. null = קוד הלקוח. */
+  rivhitCode: string | null;
   /** הסרה מהכרטיס = השבתה: סניף לא פעיל נשאר על הזמנות ישנות אבל לא מוצע לבחירה. */
   active: boolean;
 }
@@ -64,11 +66,12 @@ type BranchRow = {
   name: string;
   address: string | null;
   delivery_notes: string | null;
+  rivhit_code: string | null;
   active: boolean;
   created_at: string;
 };
 
-const BRANCHES_SELECT = "customer_branches(id, name, address, delivery_notes, active, created_at)";
+const BRANCHES_SELECT = "customer_branches(id, name, address, delivery_notes, rivhit_code, active, created_at)";
 
 type CustomerRow = {
   id: string;
@@ -101,6 +104,7 @@ function toCustomer(row: CustomerRow, contacts: CustomerContact[] = []): Custome
         name: b.name,
         address: b.address,
         deliveryNotes: b.delivery_notes,
+        rivhitCode: b.rivhit_code,
         active: b.active,
       })),
   };
@@ -421,6 +425,8 @@ export interface BranchInput {
   name: string;
   address: string;
   deliveryNotes: string;
+  /** ספרות בלבד או ריק. כפילות מול סניף של לקוח אחר או לקוח פעיל — נחסמת בשרת (החלטה 54). */
+  rivhitCode: string;
 }
 
 export function useAddBranch() {
@@ -432,6 +438,7 @@ export function useAddBranch() {
         name: input.name.trim(),
         address: input.address.trim() || null,
         delivery_notes: input.deliveryNotes.trim() || null,
+        rivhit_code: input.rivhitCode.trim() || null,
       });
       if (error) throw error;
     },
@@ -457,6 +464,7 @@ export function useUpdateBranch() {
           name: input.name.trim(),
           address: input.address.trim() || null,
           delivery_notes: input.deliveryNotes.trim() || null,
+          rivhit_code: input.rivhitCode.trim() || null,
         })
         .eq("id", branchId);
       if (error) throw error;
