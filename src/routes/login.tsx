@@ -33,12 +33,35 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+/** כמה זמן אחרי ניסיון שליחה הכפתור נעול. ב-22.12 לקוח שקיבל שגיאת SMS לחץ 5 פעמים תוך 11
+ * שניות, ו-Twilio חסם בגלל "יותר מדי ניסיונות" (60203) מעל החסימה שכבר הייתה. */
+const SEND_COOLDOWN_SECONDS = 60;
+
+/** הודעה לכשל בשליחת הקוד. Supabase מחזיר `sms_send_failed` לכל כשל של Twilio, וקוד השגיאה
+ * של Twilio מופיע רק בטקסט: 60410 = חסימה זמנית של Fraud Guard (ניסיון חוזר לא יעזור), 60203 =
+ * יותר מדי שליחות לאותו מספר בעשר דקות. */
+function sendCodeErrorMessage(error: { code?: string | undefined; message: string }): string {
+  if (error.code === "otp_disabled") return "המספר הזה לא רשום במערכת — פנו למאפייה.";
+  if (error.message.includes("60410")) {
+    return "ספק ה-SMS חסם זמנית את המספר הזה, ולכן הקוד לא נשלח. ניסיון חוזר לא יעזור כרגע — פנו למאפייה.";
+  }
+  if (error.message.includes("60203")) {
+    return "נשלחו יותר מדי קודים למספר הזה. נסו שוב בעוד 10 דקות, או פנו למאפייה.";
+  }
+  if (error.code === "sms_send_failed" || error.code === "over_sms_send_rate_limit") {
+    return "לא הצלחנו לשלוח SMS כרגע — נסו שוב בעוד כמה דקות או פנו למאפייה.";
+  }
+  return "שליחת הקוד נכשלה — נסו שוב בעוד כמה דקות.";
+}
+
 function LoginPage() {
   const search = Route.useSearch();
   const [step, setStep] = useState<"phone" | "otp">("phone");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
+  /** שניות עד שאפשר לשלוח קוד שוב (0 = אפשר). */
+  const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
     if (search.error === "no-access") {
@@ -46,7 +69,14 @@ function LoginPage() {
     }
   }, [search.error]);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
   const sendCode = async () => {
+    if (cooldown > 0 || loading) return;
     const digits = phone.replace(/\D/g, "");
     if (digits.length < 9) {
       toast.error("מספר הטלפון לא תקין");
@@ -61,17 +91,13 @@ function LoginPage() {
       options: { shouldCreateUser: false },
     });
     setLoading(false);
+    // מספר לא רשום — בלי נעילה, כדי שאפשר יהיה לתקן ספרה ולשלוח מיד. כל ניסיון אחר הגיע ל-Twilio.
+    if (error?.code !== "otp_disabled") setCooldown(SEND_COOLDOWN_SECONDS);
     if (error) {
       // מבחינים בין "המספר לא רשום" (otp_disabled, בגלל shouldCreateUser: false) לבין כשל
-      // בשליחת ה-SMS עצמו (Twilio חסם/הגביל — sms_send_failed, over_sms_send_rate_limit).
-      // הודעה אחידה גרמה למנהל לחשוב שהמספר שלו נמחק כש-Twilio בעצם חסם אותו זמנית.
-      if (error.code === "otp_disabled") {
-        toast.error("המספר הזה לא רשום במערכת — פנו למאפייה.");
-      } else if (error.code === "sms_send_failed" || error.code === "over_sms_send_rate_limit") {
-        toast.error("לא הצלחנו לשלוח SMS כרגע — נסו שוב בעוד כמה דקות או פנו למאפייה.");
-      } else {
-        toast.error("שליחת הקוד נכשלה — נסו שוב בעוד כמה דקות.");
-      }
+      // בשליחת ה-SMS עצמו. הודעה אחידה גרמה למנהל לחשוב שהמספר שלו נמחק כש-Twilio בעצם חסם
+      // אותו זמנית.
+      toast.error(sendCodeErrorMessage(error), { duration: 10000 });
       return;
     }
     setStep("otp");
@@ -124,8 +150,13 @@ function LoginPage() {
                   autoFocus
                 />
               </FormField>
-              <Button type="submit" loading={loading} className="w-full justify-center">
-                שליחת קוד
+              <Button
+                type="submit"
+                loading={loading}
+                disabled={cooldown > 0}
+                className="w-full justify-center"
+              >
+                {cooldown > 0 ? `אפשר לשלוח שוב בעוד ${cooldown} שניות` : "שליחת קוד"}
               </Button>
             </form>
           ) : (
@@ -159,8 +190,13 @@ function LoginPage() {
                 >
                   שינוי מספר
                 </button>
-                <button type="button" onClick={() => void sendCode()} className="text-primary">
-                  שליחה חוזרת
+                <button
+                  type="button"
+                  onClick={() => void sendCode()}
+                  disabled={cooldown > 0}
+                  className="text-primary disabled:text-muted-foreground"
+                >
+                  {cooldown > 0 ? `שליחה חוזרת בעוד ${cooldown}` : "שליחה חוזרת"}
                 </button>
               </div>
             </form>
