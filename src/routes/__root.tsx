@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { CreditFooter } from "@/components/app/credit-footer";
 import { DemoFrame } from "@/components/app/demo-frame";
 import { PwaInstallPrompt } from "@/components/app/pwa-install-prompt";
+import { SessionCookieSync } from "@/components/app/session-cookie-sync";
 import { VersionWatcher } from "@/components/app/version-watcher";
 import { getAuthContext } from "@/lib/auth/auth-context";
 import { useCatalog } from "@/hooks/use-catalog";
@@ -188,6 +189,7 @@ function RootComponent() {
         <Toaster position="bottom-center" dir="rtl" />
         <PwaInstallPrompt />
         <VersionWatcher />
+        <SessionCookieSync />
         <DemoFrame />
       </RecurringDraftProvider>
     </QueryClientProvider>

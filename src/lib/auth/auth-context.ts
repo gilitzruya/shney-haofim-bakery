@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { createSupabaseServerClient } from "@/lib/api/server-client";
+import { createSupabaseServerClient, reaffirmAuthCookies } from "@/lib/api/server-client";
 
 export interface AuthContext {
   userId: string;
@@ -21,10 +21,19 @@ export type AuthResult =
  * Resolves the current request's session (via cookies) into a role + customer_id.
  * Uses `getUser()`, not `getSession()`, so the session is revalidated against the Auth
  * server rather than trusting a locally-read JWT.
+ *
+ * רץ בכל טעינה ובכל מעבר מסך, ולכן גם מחזק כאן את עוגיות הסשן מהשרת (`reaffirmAuthCookies`).
+ * אם `getUser` רענן עכשיו את הטוקן, ה-client כבר כתב עוגיות חדשות, ואסור לדרוס אותן בעוגיות
+ * הישנות שהגיעו בבקשה.
  */
 export const getAuthContext = createServerFn({ method: "GET" }).handler(
   async (): Promise<AuthResult> => {
-    const supabase = createSupabaseServerClient();
+    let cookiesWritten = false;
+    const supabase = createSupabaseServerClient({
+      onCookiesWritten: () => {
+        cookiesWritten = true;
+      },
+    });
 
     const {
       data: { user },
@@ -37,6 +46,8 @@ export const getAuthContext = createServerFn({ method: "GET" }).handler(
       .eq("user_id", user.id)
       .single();
     if (!appUser) return { status: "no-access" };
+
+    if (!cookiesWritten) reaffirmAuthCookies();
 
     return {
       status: "ok",
