@@ -45,9 +45,11 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const RIVHIT_API_TOKEN = Deno.env.get("RIVHIT_API_TOKEN") ?? "";
 const RIVHIT_URL = "https://api.rivhit.co.il/online/RivhitOnlineAPI.svc";
 
-/** טוקן חברת הדמו הציבורית של ריווחית (סביבת הטסט) — כל מה שנשלח אליה גלוי לכל המפתחים,
- * לכן איתו לא שולחים שם לקוח או הערת הזמנה, גם אם ה-DB המקומי מכיל נתונים אמיתיים. */
-const RIVHIT_PUBLIC_TEST_TOKEN = "DECD03E5-E35C-41E8-84F7-FBA2FB483928";
+/** טוקן חברת הדמו הציבורית של ריווחית ("עסק הבדיקות 123", סביבת הטסט) — כל מה שנשלח אליה גלוי
+ * לכל המפתחים, לכן איתו לא שולחים שם לקוח או הערת הזמנה, גם אם ה-DB המקומי מכיל נתונים אמיתיים.
+ * ריווחית מחליפה אותו כשהיא מאפסת את החברה (22.12 — הקודם, DECD03E5-…, נדחה מאז): להחליף כאן
+ * יחד עם `supabase/functions/.env`, אחרת הטסט ישלח לחברה הציבורית שמות והערות אמיתיים. */
+const RIVHIT_PUBLIC_TEST_TOKEN = "3224B5CF-4823-4B10-A51B-26E141EB84BF";
 const IS_RIVHIT_TEST = RIVHIT_API_TOKEN.toUpperCase() === RIVHIT_PUBLIC_TEST_TOKEN;
 
 /** סוג המסמך "תעודת משלוח" בריווחית. הצגת המחירים בתעודה נקבעת בהגדרות סוג המסמך בריווחית
