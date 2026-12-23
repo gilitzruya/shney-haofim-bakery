@@ -5,16 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell } from "@/components/app/app-shell";
+import { LogoutDialog } from "@/components/app/logout-dialog";
 import logo from "@/assets/bakery-logo.png";
-import { supabase } from "@/lib/api/client";
-import { forgetSavedAdminSession, startDemo } from "@/lib/demo/demo-mode";
+import { startDemo } from "@/lib/demo/demo-mode";
 import { cn } from "@/lib/utils";
-
-async function logout() {
-  forgetSavedAdminSession();
-  await supabase.auth.signOut();
-  window.location.href = "/login";
-}
 
 export const ADMIN_NAV = [
   { to: "/admin", label: "דף הבית" },
@@ -51,6 +45,7 @@ export function AdminShell({ children, header }: { children: ReactNode; header?:
  * והתנתקות (שמאל), עם קו הפרדה דק בתחתית במקום צל. */
 function AdminHeader({ children }: { children?: ReactNode | undefined }) {
   const [open, setOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-20 bg-canvas shadow-header lg:border-b lg:border-border lg:shadow-none">
@@ -101,7 +96,7 @@ function AdminHeader({ children }: { children?: ReactNode | undefined }) {
             type="button"
             aria-label="התנתקות"
             title="התנתקות"
-            onClick={() => void logout()}
+            onClick={() => setLogoutOpen(true)}
             className="flex size-9 items-center justify-center rounded-lg text-heading transition-colors hover:bg-primary/5"
           >
             <LogOut className="size-[18px]" strokeWidth={2} />
@@ -113,12 +108,13 @@ function AdminHeader({ children }: { children?: ReactNode | undefined }) {
         </Link>
       </div>
       {children}
-      {open ? <AdminSideMenu onClose={() => setOpen(false)} /> : null}
+      {open ? <AdminSideMenu onClose={() => setOpen(false)} onLogout={() => setLogoutOpen(true)} /> : null}
+      <LogoutDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </header>
   );
 }
 
-function AdminSideMenu({ onClose }: { onClose: () => void }) {
+function AdminSideMenu({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
       <button
@@ -165,7 +161,10 @@ function AdminSideMenu({ onClose }: { onClose: () => void }) {
         </button>
         <button
           type="button"
-          onClick={() => void logout()}
+          onClick={() => {
+            onClose();
+            onLogout();
+          }}
           className="mt-auto rounded-xl border border-border bg-transparent px-3.5 py-3 text-[12.5px] font-semibold text-muted-foreground"
         >
           התנתקות
