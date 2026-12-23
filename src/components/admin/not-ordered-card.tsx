@@ -10,25 +10,32 @@ import { Modal } from "@/components/app/modal";
 import { Chip } from "@/components/app/status-chip";
 import { WhatsAppIcon } from "@/components/app/whatsapp-icon";
 import { useCustomers, type CustomerContact } from "@/hooks/use-customers";
-import { useCustomerIdsOrderedOn, type AdminOrderView } from "@/hooks/use-orders";
+import { useCutoffExceptions, useCutoffRules } from "@/hooks/use-cutoff";
+import { useCustomerDaysOrdered, type AdminOrderView } from "@/hooks/use-orders";
 import {
   buildNotOrdered,
-  isUsualEntry,
+  closingTogetherDates,
+  nextOpenCutoffDate,
+  datesPhrase,
+  listForFilter,
   reachableContacts,
   reminderMessage,
   sameWeekdayHistoryDates,
   USUAL_WEEKS_BACK,
+  weekdayName,
+  type MissingDay,
   type NotOrderedEntry,
 } from "@/lib/admin/not-ordered";
 import { cutoffFor, israelNow } from "@/lib/cutoff";
-import { formatPhone, formatShortDateNumeric, formatWeekday } from "@/lib/format";
+import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** כמה שורות מוצגות לפני "לכל הרשימה". */
 const COLLAPSED_ROWS = 5;
 
 type Filter = "usual" | "all";
-type ContactAction = { entry: NotOrderedEntry; kind: "call" | "whatsapp" };
+/** `days` — הימים שחסרים ללקוח בסינון הנוכחי; הודעת התזכורת מזכירה רק אותם. */
+type ContactAction = { entry: NotOrderedEntry; days: MissingDay[]; kind: "call" | "whatsapp" };
 
 /** טלפון לתצוגה: E.164 (‎+972…) ← "050-123-4567". */
 function displayPhone(phone: string): string {
@@ -36,10 +43,12 @@ function displayPhone(phone: string): string {
   return formatPhone(digits.startsWith("972") ? `0${digits.slice(3)}` : digits);
 }
 
-/** "הסגירה בעוד 2:05 שעות" / "בעוד 40 דקות" / "ההזמנות נסגרו" — לפי שעון השרת. */
-function cutoffLabel(date: string, now: Date): { text: string; passed: boolean } {
-  const minutes = Math.floor((cutoffFor(date).getTime() - now.getTime()) / 60_000);
-  if (minutes <= 0) return { text: "ההזמנות נסגרו", passed: true };
+/** "הסגירה בעוד 2:05 שעות" / "בעוד 40 דקות" / "ההזמנות נסגרו" — לפי שעון השרת, עד הסגירה הקרובה
+ * שעוד לא עברה מבין הימים בכרטיס. */
+function cutoffLabel(dates: string[], now: Date): { text: string; passed: boolean } {
+  const open = nextOpenCutoffDate(dates, now);
+  if (!open) return { text: "ההזמנות נסגרו", passed: true };
+  const minutes = Math.floor((cutoffFor(open).getTime() - now.getTime()) / 60_000);
   if (minutes < 60) return { text: `הסגירה בעוד ${minutes} דקות`, passed: false };
   const h = Math.floor(minutes / 60);
   const m = String(minutes % 60).padStart(2, "0");
@@ -48,36 +57,46 @@ function cutoffLabel(date: string, now: Date): { text: string; passed: boolean }
 }
 
 /**
- * לקוחות שעוד לא הזמינו ליום העסקים הבא (החלטה 43), בדף הבית של הניהול. מתעדכן לבד: הזמנה
+ * לקוחות שעוד לא הזמינו ליום העסקים הבא (החלטה 43), ולכל יום אספקה שנסגר באותו יום איתו —
+ * למשל שישי וראשון, ששניהם נסגרים בחמישי (החלטה 56). לקוח מופיע פעם אחת, עם הימים שחסרים לו. מתעדכן לבד: הזמנה
  * חדשה מגיעה ב-Realtime (`useOrdersRealtime` מרענן את כל המפתחות תחת "orders"), והלקוח יוצא
  * מהרשימה. לכל לקוח — חיוג ותזכורת בוואטסאפ; כשיש כמה אנשי קשר, בוחרים למי.
  */
 export function NotOrderedCard({
   date,
-  dayViews,
   draftViews,
   hydrated,
 }: {
+  /** יום העסקים הבא — אותו תאריך כמו בשאר דף הבית. */
   date: string;
-  dayViews: AdminOrderView[];
   draftViews: AdminOrderView[];
   hydrated: boolean;
 }) {
+  const { cutoffRules } = useCutoffRules();
+  const { cutoffExceptions } = useCutoffExceptions();
+  const datesKey = closingTogetherDates(date, cutoffRules, cutoffExceptions).join(",");
+  const dates = useMemo(() => datesKey.split(","), [datesKey]);
+
   const { customers, isLoading: loadingCustomers } = useCustomers();
-  const historyDates = useMemo(() => sameWeekdayHistoryDates(date), [date]);
-  const { customerIds: historyCustomerIds, isLoading: loadingHistory } =
-    useCustomerIdsOrderedOn(historyDates);
-  const ready = hydrated && !loadingCustomers && !loadingHistory;
+  const { days: ordered, isLoading: loadingOrdered } = useCustomerDaysOrdered(dates, {
+    withRecurring: true,
+  });
+  const historyDates = useMemo(() => sameWeekdayHistoryDates(dates), [dates]);
+  const { days: history, isLoading: loadingHistory } = useCustomerDaysOrdered(historyDates, {
+    withRecurring: false,
+  });
+  const ready = hydrated && !loadingCustomers && !loadingOrdered && !loadingHistory;
 
   const entries = useMemo(
-    () => buildNotOrdered({ customers, dayViews, historyCustomerIds, draftViews, date }),
-    [customers, dayViews, historyCustomerIds, draftViews, date],
+    () => buildNotOrdered({ customers, dates, ordered, history, draftViews }),
+    [customers, dates, ordered, history, draftViews],
   );
-  const usualEntries = useMemo(() => entries.filter(isUsualEntry), [entries]);
+  const usualRows = useMemo(() => listForFilter(entries, "usual"), [entries]);
+  const allRows = useMemo(() => listForFilter(entries, "all"), [entries]);
 
   const [filter, setFilter] = useState<Filter>("usual");
   const [expanded, setExpanded] = useState(false);
-  const shown = filter === "usual" ? usualEntries : entries;
+  const shown = filter === "usual" ? usualRows : allRows;
   const visible = expanded ? shown : shown.slice(0, COLLAPSED_ROWS);
 
   // הספירה לאחור לסגירה מתקדמת בלי קריאת רשת — לפי שעון השרת, פעם בדקה.
@@ -86,7 +105,7 @@ export function NotOrderedCard({
     const timer = window.setInterval(() => setNow(israelNow()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const cutoff = cutoffLabel(date, now);
+  const cutoff = cutoffLabel(dates, now);
 
   const [action, setAction] = useState<ContactAction | null>(null);
 
@@ -96,7 +115,7 @@ export function NotOrderedCard({
         <div className="min-w-0">
           <h2 className="text-[16px] font-bold text-primary">עוד לא הזמינו</h2>
           <div className="mt-0.5 text-[11px] text-muted-foreground">
-            ל{formatWeekday(date)} {formatShortDateNumeric(date)} ·{" "}
+            {datesPhrase(dates)} ·{" "}
             <span
               className={cn(cutoff.passed ? "text-destructive" : "font-semibold text-foreground")}
             >
@@ -113,10 +132,11 @@ export function NotOrderedCard({
 
       <div className="mt-3 flex gap-2">
         <FilterChip active={filter === "usual"} onClick={() => setFilter("usual")}>
-          מזמינים בדרך כלל ביום הזה{ready ? ` (${usualEntries.length})` : ""}
+          {dates.length > 1 ? "מזמינים בדרך כלל בימים האלה" : "מזמינים בדרך כלל ביום הזה"}
+          {ready ? ` (${usualRows.length})` : ""}
         </FilterChip>
         <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
-          כל הלקוחות{ready ? ` (${entries.length})` : ""}
+          כל הלקוחות{ready ? ` (${allRows.length})` : ""}
         </FilterChip>
       </div>
 
@@ -125,14 +145,20 @@ export function NotOrderedCard({
           <div className="py-3 text-center text-[12.5px] text-muted-foreground">טוען…</div>
         ) : shown.length === 0 ? (
           <div className="py-3 text-center text-[12.5px] text-muted-foreground">
-            {filter === "usual" ? "כל הלקוחות הקבועים של היום כבר הזמינו" : "כל הלקוחות כבר הזמינו"}
+            {filter === "usual"
+              ? dates.length > 1
+                ? "כל הלקוחות הקבועים של הימים האלה כבר הזמינו"
+                : "כל הלקוחות הקבועים של היום כבר הזמינו"
+              : "כל הלקוחות כבר הזמינו"}
           </div>
         ) : (
-          visible.map((entry) => (
+          visible.map(({ entry, days }) => (
             <NotOrderedRow
               key={entry.customer.id}
               entry={entry}
-              onAction={(kind) => setAction({ entry, kind })}
+              days={days}
+              multiDay={dates.length > 1}
+              onAction={(kind) => setAction({ entry, days, kind })}
             />
           ))
         )}
@@ -150,12 +176,7 @@ export function NotOrderedCard({
         </button>
       ) : null}
 
-      <ContactActionModal
-        action={action}
-        date={date}
-        cutoffPassed={cutoff.passed}
-        onClose={() => setAction(null)}
-      />
+      <ContactActionModal action={action} now={now} onClose={() => setAction(null)} />
     </div>
   );
 }
@@ -186,14 +207,31 @@ function FilterChip({
   );
 }
 
+/** "הזמין 3 מתוך 6 השבועות האחרונים" ליום אחד; "לשישי 5 מתוך 6 · לראשון 0 מתוך 6" לכמה ימים. */
+function historyText(days: MissingDay[], multiDay: boolean): string {
+  if (!multiDay) {
+    const count = days[0]?.usualCount ?? 0;
+    return count > 0
+      ? `הזמין ${count} מתוך ${USUAL_WEEKS_BACK} השבועות האחרונים`
+      : "לא הזמין ביום הזה לאחרונה";
+  }
+  if (days.every((d) => d.usualCount === 0)) return "לא הזמין בימים האלה לאחרונה";
+  return `הזמין ${days.map((d) => `ל${weekdayName(d.date)} ${d.usualCount} מתוך ${USUAL_WEEKS_BACK}`).join(" · ")}`;
+}
+
 function NotOrderedRow({
   entry,
+  days,
+  multiDay,
   onAction,
 }: {
   entry: NotOrderedEntry;
+  days: MissingDay[];
+  multiDay: boolean;
   onAction: (kind: ContactAction["kind"]) => void;
 }) {
-  const { customer, usualCount, hasOpenDraft } = entry;
+  const { customer } = entry;
+  const hasOpenDraft = days.some((d) => d.hasOpenDraft);
   const contacts = reachableContacts(customer);
   const single = contacts.length === 1 ? contacts[0] : undefined;
   const iconButton =
@@ -210,13 +248,14 @@ function NotOrderedRow({
           <span className="truncate text-[13.5px] font-semibold text-foreground">
             {customer.name}
           </span>
+          {multiDay ? (
+            <Chip tone="accent">חסר: {days.map((d) => weekdayName(d.date)).join(", ")}</Chip>
+          ) : null}
           {hasOpenDraft ? <Chip tone="error">סל פתוח שלא נשלח</Chip> : null}
         </span>
         <span className="text-[11px] text-muted-foreground">
           {customer.code ? `${customer.code} · ` : ""}
-          {usualCount > 0
-            ? `הזמין ${usualCount} מתוך ${USUAL_WEEKS_BACK} השבועות האחרונים`
-            : "לא הזמין ביום הזה לאחרונה"}
+          {historyText(days, multiDay)}
           {contacts.length === 0 ? " · אין טלפון" : ""}
         </span>
       </Link>
@@ -258,13 +297,11 @@ function NotOrderedRow({
 /** חיוג (כשיש כמה אנשי קשר) או תזכורת בוואטסאפ: בוחרים איש קשר, ובוואטסאפ גם עורכים את ההודעה. */
 function ContactActionModal({
   action,
-  date,
-  cutoffPassed,
+  now,
   onClose,
 }: {
   action: ContactAction | null;
-  date: string;
-  cutoffPassed: boolean;
+  now: Date;
   onClose: () => void;
 }) {
   const contacts = action ? reachableContacts(action.entry.customer) : [];
@@ -283,12 +320,14 @@ function ContactActionModal({
     setMessage(
       reminderMessage({
         name: first?.name?.trim() || action.entry.customer.name,
-        date,
-        cutoffPassed,
+        dates: action.days.map((d) => d.date),
+        now,
         appUrl: window.location.origin,
       }),
     );
-  }, [action, date, cutoffPassed]);
+    // ההודעה נבנית כשהחלון נפתח; התקדמות השעון לא דורסת עריכה של המנהל.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [action]);
 
   const pickContact = (c: CustomerContact) => {
     setContactId(c.id);
