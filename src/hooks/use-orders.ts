@@ -360,20 +360,29 @@ export function useRecentAdminOrders(limit = 30) {
   return { views: query.data ?? [], isLoading: query.isLoading, error: query.error };
 }
 
-/** מי הזמין בכל אחד מהתאריכים — רשימת "לא הזמינו" בדף הבית (החלטה 43) צריכה רק זוגות
- * לקוח-תאריך ייחודיים, לא את פרטי ההזמנות. מפתח תחת "orders", כדי שה-Realtime ירענן גם אותו. */
-export function useCustomerIdsOrderedOn(dates: string[]) {
+/** זוג לקוח-תאריך: ללקוח יש הזמנה (לא טיוטה/מבוטלת) לתאריך. */
+export interface CustomerDay {
+  customerId: string;
+  date: string;
+}
+
+/** מי הזמין בכל אחד מהתאריכים — רשימת "לא הזמינו" בדף הבית (החלטות 43, 56) צריכה רק זוגות
+ * לקוח-תאריך ייחודיים, לא את פרטי ההזמנות. `withRecurring` — גם הזמנות קבועות וירטואליות
+ * (`fn_recurring_occurrences`), לתאריכים שעוד לא נסגרו; להיסטוריה אין צורך. מפתח תחת "orders",
+ * כדי שה-Realtime ירענן גם אותו. */
+export function useCustomerDaysOrdered(dates: string[], { withRecurring }: { withRecurring: boolean }) {
+  const sorted = [...dates].sort();
   const query = useQuery({
-    queryKey: ["orders", "admin", "customer-ids-on", [...dates].sort()] as const,
+    queryKey: ["orders", "admin", "customer-days", withRecurring, sorted] as const,
     enabled: dates.length > 0,
-    queryFn: async () => {
+    queryFn: async (): Promise<CustomerDay[]> => {
       const pairs = new Set<string>();
       // עמודים של 1000 — מגבלת השורות של PostgREST חותכת בשקט.
       for (let from = 0; ; from += 1000) {
         const { data, error } = await supabase
           .from("orders")
           .select("customer_id, delivery_date")
-          .in("delivery_date", dates)
+          .in("delivery_date", sorted)
           .not("status", "in", "(draft,cancelled)")
           .order("id")
           .range(from, from + 999);
@@ -381,10 +390,23 @@ export function useCustomerIdsOrderedOn(dates: string[]) {
         for (const row of data ?? []) pairs.add(`${row.customer_id}|${row.delivery_date ?? ""}`);
         if ((data ?? []).length < 1000) break;
       }
-      return Array.from(pairs, (p) => p.split("|")[0] ?? "");
+      if (withRecurring) {
+        const occurrences = await Promise.all(
+          sorted.map(async (date) => {
+            const { data, error } = await supabase.rpc("fn_recurring_occurrences", { p_date: date });
+            if (error) throw error;
+            return ((data ?? []) as { customer_id: string }[]).map((r) => `${r.customer_id}|${date}`);
+          }),
+        );
+        for (const list of occurrences) for (const pair of list) pairs.add(pair);
+      }
+      return Array.from(pairs, (p) => {
+        const [customerId = "", date = ""] = p.split("|");
+        return { customerId, date };
+      });
     },
   });
-  return { customerIds: query.data ?? [], isLoading: query.isLoading, error: query.error };
+  return { days: query.data ?? [], isLoading: query.isLoading, error: query.error };
 }
 
 /** טיוטות שכבר נבחר להן תאריך אך טרם אושרו, בכל הלקוחות — "דורש טיפול" בדף הבית של

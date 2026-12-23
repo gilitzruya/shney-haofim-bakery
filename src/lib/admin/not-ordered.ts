@@ -1,73 +1,174 @@
 import type { Customer, CustomerContact } from "@/hooks/use-customers";
-import type { AdminOrderView } from "@/hooks/use-orders";
+import type { AdminOrderView, CustomerDay } from "@/hooks/use-orders";
+import { isBusinessDay, type CutoffException, type CutoffRule } from "@/lib/admin/cutoff-rules";
 import { shiftIso } from "@/lib/admin/dates";
-import { formatCutoff } from "@/lib/cutoff";
-import { formatShortDateNumeric, formatWeekday } from "@/lib/format";
+import { cutoffFor, formatCutoff } from "@/lib/cutoff";
+import { formatShortDateNumeric, formatWeekday, parseDate } from "@/lib/format";
 
 /** כמה שבועות אחורה בודקים אם לקוח "מזמין בדרך כלל" ביום הזה בשבוע (החלטה 43). */
 export const USUAL_WEEKS_BACK = 6;
 /** מכמה הזמנות באותו יום בשבוע, בתוך `USUAL_WEEKS_BACK` השבועות, לקוח נחשב "מזמין בדרך כלל". */
 export const USUAL_MIN_ORDERS = 2;
+/** כמה ימים קדימה מחפשים ימי אספקה שנסגרים יחד (כמו `nextBusinessDayIso`). */
+const GROUP_SEARCH_DAYS = 14;
 
-/** התאריכים של אותו יום בשבוע ב-`USUAL_WEEKS_BACK` השבועות שלפני `date`. */
-export function sameWeekdayHistoryDates(date: string): string[] {
-  return Array.from({ length: USUAL_WEEKS_BACK }, (_, i) => shiftIso(date, -7 * (i + 1)));
+/** יום הסגירה (ISO) של תאריך אספקה — אותו כלל כמו `cutoffFor`, אבל מהכללים והחריגות שהתקבלו
+ * במפורש ולא מה-runtime הגלובלי, שמתעדכן רק אחרי הרינדור (כמו `isBusinessDay`). */
+function cutoffDayIso(
+  deliveryIso: string,
+  rules: CutoffRule[],
+  exceptions: CutoffException[],
+): string {
+  const exception = exceptions.find((e) => e.date === deliveryIso);
+  if (exception?.open && exception.cutoffDate) return exception.cutoffDate;
+  const delivery = parseDate(deliveryIso);
+  const offset = rules.find((r) => r.weekday === delivery.getDay())?.offsetDays ?? 1;
+  return shiftIso(deliveryIso, -offset);
 }
 
-export interface NotOrderedEntry {
-  customer: Customer;
+/**
+ * ימי האספקה שההזמנות אליהם נסגרות באותו יום כמו `anchor` (יום העסקים הבא) — החלטה 56.
+ * למשל שישי וראשון, ששניהם נסגרים בחמישי; או כמה ימים אחרי חג שנסגרים בערב החג. נגזר מכללי
+ * הסגירה והחריגות, כך ששינוי במסך שעות הסגירה מעדכן את הקבוצה. ביום רגיל — רק `anchor`.
+ */
+export function closingTogetherDates(
+  anchor: string,
+  rules: CutoffRule[],
+  exceptions: CutoffException[],
+): string[] {
+  const cutoffDay = (iso: string) => cutoffDayIso(iso, rules, exceptions);
+  const anchorDay = cutoffDay(anchor);
+  const dates = [anchor];
+  for (let offset = 1; offset < GROUP_SEARCH_DAYS; offset++) {
+    const iso = shiftIso(anchor, offset);
+    if (!isBusinessDay(iso, parseDate(iso).getDay(), rules, exceptions)) continue;
+    if (cutoffDay(iso) === anchorDay) dates.push(iso);
+  }
+  return dates;
+}
+
+/** התאריכים של אותו יום בשבוע ב-`USUAL_WEEKS_BACK` השבועות שלפני כל אחד מ-`dates`. */
+export function sameWeekdayHistoryDates(dates: string[]): string[] {
+  return dates.flatMap((date) =>
+    Array.from({ length: USUAL_WEEKS_BACK }, (_, i) => shiftIso(date, -7 * (i + 1))),
+  );
+}
+
+export interface MissingDay {
+  date: string;
   /** בכמה מהשבועות האחרונים הלקוח הזמין לאותו יום בשבוע. */
   usualCount: number;
   /** הלקוח התחיל הזמנה (טיוטה) לתאריך הזה ולא שלח אותה — הכי חשוב להתקשר אליו. */
   hasOpenDraft: boolean;
 }
 
+export interface NotOrderedEntry {
+  customer: Customer;
+  /** כל הימים בקבוצה שעוד אין לו הזמנה אליהם, לפי סדר התאריכים. */
+  missing: MissingDay[];
+}
+
+/** המפתח של זוג לקוח-תאריך במפות. */
+const dayKey = (customerId: string, date: string) => `${customerId}|${date}`;
+
 /**
- * הלקוחות שעוד אין להם הזמנה לתאריך (החלטה 43). "יש הזמנה" = כל הזמנה שאינה טיוטה/מבוטלת,
- * כולל הזמנה קבועה וירטואלית — `dayViews` מגיע מ-`useAdminOrdersForDateWithRecurring`, אותו מקור
- * כמו שאר דף הבית. לקוחות חסומים לא מופיעים. ממוין: סל פתוח, אחר כך הכי קבועים, אחר כך לפי שם.
+ * הלקוחות שחסרה להם הזמנה לפחות לאחד מ-`dates` (החלטות 43, 56). "יש הזמנה" = כל הזמנה שאינה
+ * טיוטה/מבוטלת, כולל הזמנה קבועה וירטואלית (`ordered` מ-`useCustomerDaysOrdered` עם
+ * `withRecurring`). הזמנה לסניף אחד מספיקה. לקוחות חסומים לא מופיעים.
  */
 export function buildNotOrdered({
   customers,
-  dayViews,
-  historyCustomerIds,
+  dates,
+  ordered,
+  history,
   draftViews,
-  date,
 }: {
   customers: Customer[];
-  dayViews: AdminOrderView[];
-  /** מ-`useCustomerIdsOrderedOn(sameWeekdayHistoryDates(date))`: customer_id אחד לכל יום שבו הלקוח הזמין. */
-  historyCustomerIds: string[];
+  dates: string[];
+  ordered: CustomerDay[];
+  /** `useCustomerDaysOrdered(sameWeekdayHistoryDates(dates))` — הזמנות אמיתיות בשבועות האחרונים. */
+  history: CustomerDay[];
   draftViews: AdminOrderView[];
-  date: string;
 }): NotOrderedEntry[] {
-  const ordered = new Set(dayViews.map((v) => v.order.customerId));
-  const withDraft = new Set(
-    draftViews.filter((v) => v.order.date === date).map((v) => v.order.customerId),
+  const has = new Set(ordered.map((d) => dayKey(d.customerId, d.date)));
+  const drafts = new Set(
+    draftViews.flatMap((v) => (v.order.date ? [dayKey(v.order.customerId, v.order.date)] : [])),
   );
-
-  // לקוח עם כמה הזמנות באותו יום (סניפים) כבר נספר פעם אחת לאותו יום ב-hook.
+  // לפי היום בשבוע: לקוח שמזמין קבוע לראשון נספר רק לראשון.
   const usual = new Map<string, number>();
-  for (const id of historyCustomerIds) usual.set(id, (usual.get(id) ?? 0) + 1);
+  for (const d of history) {
+    const key = dayKey(d.customerId, String(parseDate(d.date).getDay()));
+    usual.set(key, (usual.get(key) ?? 0) + 1);
+  }
 
   return customers
-    .filter((c) => !c.blocked && !ordered.has(c.id))
+    .filter((c) => !c.blocked)
     .map((customer) => ({
       customer,
-      usualCount: usual.get(customer.id) ?? 0,
-      hasOpenDraft: withDraft.has(customer.id),
+      missing: dates
+        .filter((date) => !has.has(dayKey(customer.id, date)))
+        .map((date) => ({
+          date,
+          usualCount: usual.get(dayKey(customer.id, String(parseDate(date).getDay()))) ?? 0,
+          hasOpenDraft: drafts.has(dayKey(customer.id, date)),
+        })),
     }))
+    .filter((e) => e.missing.length > 0);
+}
+
+/** "מזמינים בדרך כלל": רק הימים החסרים שהלקוח רגיל להזמין אליהם (או שיש לו סל פתוח אליהם). */
+export function usualMissing(entry: NotOrderedEntry): MissingDay[] {
+  return entry.missing.filter((d) => d.hasOpenDraft || d.usualCount >= USUAL_MIN_ORDERS);
+}
+
+/**
+ * הרשימה לתצוגה: לכל לקוח — הימים שמוצגים לו בסינון הנוכחי. ממוין: סל פתוח, אחר כך מי שחסרים
+ * לו יותר ימים, אחר כך הכי קבועים, ואז לפי שם.
+ */
+export function listForFilter(
+  entries: NotOrderedEntry[],
+  filter: "usual" | "all",
+): { entry: NotOrderedEntry; days: MissingDay[] }[] {
+  const total = (days: MissingDay[]) => days.reduce((sum, d) => sum + d.usualCount, 0);
+  const draft = (days: MissingDay[]) => days.some((d) => d.hasOpenDraft);
+  return entries
+    .map((entry) => ({ entry, days: filter === "usual" ? usualMissing(entry) : entry.missing }))
+    .filter((row) => row.days.length > 0)
     .sort(
       (a, b) =>
-        Number(b.hasOpenDraft) - Number(a.hasOpenDraft) ||
-        b.usualCount - a.usualCount ||
-        a.customer.name.localeCompare(b.customer.name, "he"),
+        Number(draft(b.days)) - Number(draft(a.days)) ||
+        b.days.length - a.days.length ||
+        total(b.days) - total(a.days) ||
+        a.entry.customer.name.localeCompare(b.entry.customer.name, "he"),
     );
 }
 
-/** ברירת המחדל של הרשימה: מי שמזמין בדרך כלל ביום הזה, או שיש לו סל פתוח. */
-export function isUsualEntry(entry: NotOrderedEntry): boolean {
-  return entry.hasOpenDraft || entry.usualCount >= USUAL_MIN_ORDERS;
+/** "שישי" (בלי "יום"). */
+export function weekdayName(date: string): string {
+  return formatWeekday(date).replace(/^יום /, "");
+}
+
+/** "לשישי 25.12 ולראשון 27.12" / "לשישי, לראשון ולשני" — כותרת הכרטיס. */
+export function datesPhrase(dates: string[]): string {
+  return joinHebrew(
+    dates.map((d) => `${weekdayName(d)} ${formatShortDateNumeric(d)}`),
+    "ל",
+  );
+}
+
+/** מחבר "א, ב וג", עם תחילית לכל פריט ("ל"). */
+function joinHebrew(items: string[], prefix: string): string {
+  const parts = items.map((i) => `${prefix}${i}`);
+  if (parts.length <= 1) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} ו${parts[parts.length - 1] ?? ""}`;
+}
+
+/** מבין `dates`, התאריך שמועד הסגירה שלו הוא הקרוב שעוד לא עבר — או undefined אם כולם נסגרו.
+ * למשל חמישי נסגר ב-12:00 ושני ב-18:00: ב-15:00 עדיין אפשר להזמין לשני. */
+export function nextOpenCutoffDate(dates: string[], now: Date): string | undefined {
+  return dates
+    .filter((d) => cutoffFor(d).getTime() > now.getTime())
+    .sort((a, b) => cutoffFor(a).getTime() - cutoffFor(b).getTime())[0];
 }
 
 /** אנשי הקשר שאפשר לחייג או לשלוח אליהם (יש טלפון), הראשי ראשון. */
@@ -75,25 +176,29 @@ export function reachableContacts(customer: Customer): CustomerContact[] {
   return customer.contacts.filter((c): c is CustomerContact & { phone: string } => !!c.phone);
 }
 
-/** הודעת התזכורת המוכנה בוואטסאפ — אפשר לערוך אותה בחלון לפני השליחה. */
+/** הודעת התזכורת המוכנה בוואטסאפ — רק לימים שחסרים ללקוח. אפשר לערוך אותה בחלון לפני השליחה. */
 export function reminderMessage({
   name,
-  date,
-  cutoffPassed,
+  dates,
+  now,
   appUrl,
 }: {
   name: string;
-  date: string;
-  cutoffPassed: boolean;
+  dates: string[];
+  now: Date;
   appUrl: string;
 }): string {
+  const open = nextOpenCutoffDate(dates, now);
   return [
     `שלום ${name}`.trim() + ",",
     "תזכורת ממאפיית שני האופים 🥖",
-    `עוד לא קיבלנו מכם הזמנה ל${formatWeekday(date)} ${formatShortDateNumeric(date)}.`,
-    cutoffPassed
-      ? "שעת הסגירה כבר עברה — אם תרצו להזמין, דברו איתנו."
-      : `ההזמנות נסגרות ב${formatCutoff(date)}.`,
+    `עוד לא קיבלנו מכם הזמנה ${joinHebrew(
+      dates.map((d) => `${formatWeekday(d)} ${formatShortDateNumeric(d)}`),
+      "ל",
+    )}.`,
+    open
+      ? `ההזמנות נסגרות ב${formatCutoff(open)}.`
+      : "שעת הסגירה כבר עברה — אם תרצו להזמין, דברו איתנו.",
     "",
     `להזמנה באפליקציה: ${appUrl}`,
   ].join("\n");

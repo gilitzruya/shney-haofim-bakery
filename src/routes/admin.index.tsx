@@ -193,7 +193,7 @@ function AdminHomePage() {
           ) : null}
         </div>
 
-        <NotOrderedCard date={date} dayViews={dayViews} draftViews={stalledDrafts} hydrated={hydrated} />
+        <NotOrderedCard date={date} draftViews={stalledDrafts} hydrated={hydrated} />
 
         {hydrated && (stalledDrafts.length > 0 || adminDrafts.length > 0) ? (
           <div className="mt-3 rounded-[22px] border border-border bg-card p-4">
