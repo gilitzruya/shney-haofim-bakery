@@ -38,6 +38,40 @@ export function createSupabaseServerClient(options?: {
   });
 }
 
+/** כמו `EXPIRY_MARGIN_MS` של Supabase: מרעננים כשנשארה פחות מדקה וחצי. */
+const ACCESS_TOKEN_EXPIRY_MARGIN_MS = 90 * 1000;
+
+/** `exp` של ה-JWT (שניות), או null אם הטוקן לא תקין. */
+function accessTokenExpiresAt(accessToken: string): number | null {
+  const payload = accessToken.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (typeof claims !== "object" || claims === null || !("exp" in claims)) return null;
+    return typeof claims.exp === "number" ? claims.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * לפני `getUser()`: מרענן את הסשן אם ה-access token פג לפי שעון השרת. ה-client בודק תפוגה לפי
+ * `expires_at` שבעוגייה, והדפדפן כותב אותו לפי שעון המכשיר (`fetchWithDeviceClockExpiry`
+ * ב-`client.ts`). במכשיר שהשעון שלו מקדים, השרת היה רואה סשן "בתוקף" עם טוקן שכבר פג,
+ * ו-`getUser` היה נכשל — והלקוח היה מגיע למסך הכניסה. ה-`exp` שבטוקן עצמו הוא תמיד של השרת.
+ */
+export async function refreshIfAccessTokenExpired(
+  supabase: ReturnType<typeof createSupabaseServerClient>,
+): Promise<void> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) return;
+  const expiresAt = accessTokenExpiresAt(session.access_token);
+  if (expiresAt === null || expiresAt * 1000 - Date.now() > ACCESS_TOKEN_EXPIRY_MARGIN_MS) return;
+  await supabase.auth.refreshSession();
+}
+
 /** Supabase session cookies: `sb-<project>-auth-token`, plus `.0`, `.1`… chunks for a large session. */
 const AUTH_COOKIE_NAME = /^sb-.+-auth-token(\.\d+)?$/;
 
