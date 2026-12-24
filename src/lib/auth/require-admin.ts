@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from "@/lib/api/server-client";
+import { createSupabaseServerClient, refreshIfAccessTokenExpired } from "@/lib/api/server-client";
 
 /**
  * בדיקת "המבקש הוא מנהל" לפני פעולה עם service_role. מיובא רק מתוך גוף של `createServerFn`
@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/api/server-client";
  */
 export async function requireAdminCaller(): Promise<void> {
   const supabase = createSupabaseServerClient();
+  await refreshIfAccessTokenExpired(supabase);
   const {
     data: { user },
   } = await supabase.auth.getUser();

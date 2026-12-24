@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { createSupabaseServerClient, reaffirmAuthCookies } from "@/lib/api/server-client";
+import {
+  createSupabaseServerClient,
+  reaffirmAuthCookies,
+  refreshIfAccessTokenExpired,
+} from "@/lib/api/server-client";
 
 export interface AuthContext {
   userId: string;
@@ -35,6 +39,7 @@ export const getAuthContext = createServerFn({ method: "GET" }).handler(
       },
     });
 
+    await refreshIfAccessTokenExpired(supabase);
     const {
       data: { user },
     } = await supabase.auth.getUser();
